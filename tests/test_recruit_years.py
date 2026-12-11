@@ -159,3 +159,25 @@ def test_엑셀과_메일_기록도_연도를_안다(web_client):
     from cvtool.web.pages.mail import _mail_vars
 
     assert _mail_vars(c.module.store.get(a), c.module.recruit.all())["입사_목표연도"] == "2033"
+
+
+def test_전체_명단에서_내리면_해와_상관없이_내려간다(web_client):
+    """묶음 단추 폼에는 시작용 연도 고르개(기본 올해)가 같이 실려 온다.
+    내년 건인 사람도 내려가야 한다 (예전에는 «올해 건» 을 찾다 아무것도 안 내렸다)."""
+    c = web_client
+    rc = c.module.recruit
+    a, b, d = _새사람(c), _새사람(c), _새사람(c)
+    rc.start(a, "admin", 올해())
+    rc.start(b, "admin", 올해() + 1)
+    rc.start(d, "admin", 올해())
+    rc.start(d, "admin", 올해() + 1)                     # 두 해 다 채용 중
+    _code, 화면 = c.post("/candidates/stop", ids=[a, b, d], 채용연도=str(올해()))
+    assert "3명을 채용 현황에서 내렸습니다" in 화면
+    assert rc.started() & {a, b, d} == set()
+    assert "인재 Pool" in c.get("/candidate?id=" + urllib.parse.quote(b))
+
+    # 상세 화면 단추는 그 건만 내린다
+    rc.start(d, "admin", 올해())
+    rc.start(d, "admin", 올해() + 1)
+    c.post("/candidates/stop", id=d, year=str(올해() + 1))
+    assert rc.started(올해()) & {d} == {d} and rc.started(올해() + 1) & {d} == set()

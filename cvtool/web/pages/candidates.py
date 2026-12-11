@@ -1760,7 +1760,12 @@ def post_candidates_start(self, me, path):
     시작 = path.endswith("/start")
     보이는 = auth.visible_project_ids(me)
     try:
-        연도값 = (data.get("채용연도") or data.get("year") or [""])[0].strip()
+        # 시작은 고른 연도(채용연도)로. 내리기는 그 고르개를 **보지 않는다** —
+        # 묶음 단추 폼에 시작용 고르개(기본 올해)가 같이 실려 와서, 내년 건인
+        # 사람을 내리면 «올해 건» 을 찾다가 아무것도 안 내렸다.
+        # 상세 화면처럼 건을 콕 집어 보낼 때만 year 가 온다.
+        연도값 = ((data.get("채용연도") or [""])[0] if 시작
+                else (data.get("year") or [""])[0]).strip()
         연도 = _연도값(연도값) if 연도값 else None
     except ValueError as exc:
         return self._redirect("/?err=" + urllib.parse.quote(str(exc)))
@@ -1770,9 +1775,18 @@ def post_candidates_start(self, me, path):
             continue
         if 보이는 is not None and recruit.get(cid).project_id not in 보이는:
             continue
-        건해 = 연도 if 시작 else (연도 or recruit.get(cid).연도)
-        바뀜 = (recruit.start(cid, me.아이디, 연도) if 시작
-              else recruit.stop(cid, me.아이디, 연도))
+        if 시작:
+            건해 = 연도
+            바뀜 = recruit.start(cid, me.아이디, 연도)
+        elif 연도 is not None:
+            건해 = 연도
+            바뀜 = recruit.stop(cid, me.아이디, 연도)
+        else:
+            # 전체 명단에서 내리면 채용 중인 건을 **모두** 내린다. 하나만 내리면
+            # 다른 해 건이 남아 «채용 중» 그대로 보인다.
+            내릴것 = [건.연도 for 건 in recruit.건들(cid) if 건.시작함]
+            건해 = ", ".join(str(y) for y in 내릴것)
+            바뀜 = bool(내릴것) and all([recruit.stop(cid, me.아이디, y) for y in 내릴것])
         if 바뀜:
             한것.append(cid)
             audit.record(me.아이디, "채용현황", cid, 항목="채용 절차",
