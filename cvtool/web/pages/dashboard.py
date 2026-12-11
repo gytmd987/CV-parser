@@ -19,12 +19,12 @@ from ...dashboards import (
 )
 from ...edit import CHOICE_FIELDS
 from ...export import build_sheet_xlsx, col_letter
-from ...recruit import STAGES
+from ...recruit import STAGES, YEAR_COLUMN
 from ...sheet import SheetError, 계산 as 수식계산
 from ...timeutil import now_kst
 
 from ..state import audit, auth, boards, mailing, recruit, registry, store
-from ..columns import MAIL_COLUMN, 덧값, 머리글, 모든열, 수식열채우기, 열폭
+from ..columns import MAIL_COLUMN, 연도글, 덧값, 머리글, 모든열, 수식열채우기, 열폭
 from ..layout import _page, _알림, _없는주소, _정적JS, 함수설명자료
 from ..router import 라우트
 
@@ -33,14 +33,18 @@ from ..router import 라우트
 # 대시보드가 셀 데이터 — 화면들이 쓰는 것과 **같은 것**을 넘긴다.
 # 새 질의 계층을 만들면 화면 숫자와 대시보드 숫자가 어긋난다.
 # ---------------------------------------------------------------------------
-def 대시보드_행() -> F.Rows:
-    """지원자(전체 명단) / 채용(채용 시작한 사람) 두 묶음."""
-    진행맵 = recruit.all()
+def 대시보드_행(연도: str = "") -> F.Rows:
+    """지원자(전체 명단) / 채용(채용 시작한 사람) 두 묶음.
+
+    연도(입사 목표 연도)를 주면 채용 값은 그 해 건으로 채운다. 안 주면 사람마다
+    대표 건 (`RecruitStore.all`).
+    """
+    진행맵 = recruit.all(연도 or None)
     부서명 = {d["id"]: d["이름"] for d in auth.departments()}
     과제명 = {p["id"]: p["이름"] for p in auth.projects()}
     사용자값 = store.custom_map()
     관리값 = store.meta_map()
-    시작한사람 = recruit.started()
+    시작한사람 = recruit.started(연도 or None)
     상위매칭 = store.top_matches()
     끝낸검토 = store.review_done_map()
     보낸것맵 = mailing.sent_summary()
@@ -68,6 +72,7 @@ def 대시보드_행() -> F.Rows:
         행["과제"] = 과제명.get(p.project_id, "") if p else ""
         행["최종상태"] = p.최종상태 if p else "미시작"
         행["채용_비고"] = p.채용_비고 if p else ""
+        행[YEAR_COLUMN] = 연도글(p)
         for 단계 in STAGES:
             행[단계] = (p.단계상태.get(단계, "") if p else "")
         행[MAIL_COLUMN] = 보낸것맵.get(cid, "")
@@ -114,6 +119,7 @@ def 대시보드_축() -> dict[str, list[str]]:
         "단계": list(STAGES),
         "최종상태": [s for s in recruit.statuses() if s],
         "등록년도": store.years(),
+        YEAR_COLUMN: [str(y) for y in recruit.years()],
         "현재_신분": [v for v in CHOICE_FIELDS.get("현재_신분", []) if v],
     }
 
@@ -165,6 +171,7 @@ def _프로필값(cid: str) -> dict[str, str]:
     행["과제"] = 과제명.get(p.project_id, "")
     행["최종상태"] = p.최종상태
     행["채용_비고"] = p.채용_비고
+    행[YEAR_COLUMN] = 연도글(p)
     for 단계 in STAGES:
         행[단계] = p.단계상태.get(단계, "")
     행[MAIL_COLUMN] = mailing.sent_summary().get(cid, "")
@@ -860,7 +867,7 @@ def _dash_who_page(me: User, params: dict) -> bytes:
     행 = (params.get("r") or [""])[0]
     열 = (params.get("c") or [""])[0]
     거르개 = _대시거르개(params)
-    rows, _축 = _거른줄(대시보드_행(), 대시보드_축(), 거르개)
+    rows, _축 = _거른줄(대시보드_행(거른연도(거르개)), 대시보드_축(), 거르개)
     값찾기 = None
     if b.종류 == "숫자":
         수식 = b.수식
@@ -1078,8 +1085,13 @@ def _이름칸(글: str) -> str | None:
 
 
 #: 대시보드 전체에 거는 거르개. (주소 열쇠, 줄의 열 이름, 축 이름)
-대시거르개_목록 = (("y", "등록년도", "등록년도"), ("dept", "부서", "부서"),
-               ("proj", "과제", "과제"))
+대시거르개_목록 = (("y", "등록년도", "등록년도"), ("ry", YEAR_COLUMN, YEAR_COLUMN),
+               ("dept", "부서", "부서"), ("proj", "과제", "과제"))
+
+
+def 거른연도(거르개: dict) -> str:
+    """거르개에 입사 목표 연도가 있으면 그 해. 줄을 그 해 채용 건으로 만들 때 쓴다."""
+    return 거르개.get(YEAR_COLUMN, "")
 
 
 def _대시거르개(params: dict) -> dict[str, str]:
@@ -1111,7 +1123,7 @@ def _dash_view_page(did: int, me: User, 거르개: dict | None = None) -> bytes:
     if d is None:
         return _page("없음", "<div class='card'>대시보드를 찾을 수 없습니다.</div>", me=me)
     거르개 = 거르개 or {}
-    전체줄 = 대시보드_행()
+    전체줄 = 대시보드_행(거른연도(거르개))
     전체축 = 대시보드_축()
     rows, 축값 = _거른줄(전체줄, 전체축, 거르개)
     아는열 = 대시보드_열()
@@ -1142,7 +1154,7 @@ def _dash_view_page(did: int, me: User, 거르개: dict | None = None) -> bytes:
         opts = "<option value=''>전체</option>" + "".join(
             f"<option{' selected' if v == 지금 else ''}>{html.escape(v)}</option>"
             for v in 값들)
-        return (f"<label class='rt-lbl'>{html.escape(열)} "
+        return (f"<label class='rt-lbl'>{html.escape(열.replace('_', ' '))} "
                 f"<select name='{키}' onchange='this.form.submit()'>{opts}</select></label>")
     거르개폼 = (
         "<form method='get' action='/dash/view' class='bar' style='margin:0'>"

@@ -19,6 +19,7 @@ import urllib.parse
 
 from ...auth import can, User
 
+from ..columns import 채용연도고르개
 from ..jobs import 과제목록
 from ..layout import _page
 from ..router import 라우트
@@ -140,7 +141,7 @@ def _find_page(me: User, 과제키: str, q: str, 최소: int) -> bytes:
            + "<th>보유기술</th><th>박사</th><th>현재 소속</th>")
     묶음 = (("<button formaction='/mail/compose'>선택한 사람에게 메일</button> "
             if can(me, "메일_발송") else "")
-           + ("<button formaction='/candidates/start' class='sec'>채용 시작</button>"
+           + (채용연도고르개() + " <button formaction='/candidates/start' class='sec'>채용 시작</button>"
               if can(me, "채용현황_수정") else ""))
     요약 = (f"<p class='muted'><b>{len(결과)}명</b>"
           + (f" · {html.escape(고른과제.이름)} 기준 잘 맞는 순" if 고른과제 else "")

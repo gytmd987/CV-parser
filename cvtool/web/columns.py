@@ -13,7 +13,7 @@ from ..edit import (
 )
 from ..export import build_xlsx
 from ..matching import 점수등급
-from ..recruit import RECRUIT_COLUMNS, STAGES, STARTED_COLUMN
+from ..recruit import RECRUIT_COLUMNS, STAGES, STARTED_COLUMN, YEAR_COLUMN
 from ..schemas import columns as table_columns, is_tier_venue, TIER_COLUMN_PREFIX
 
 from .state import auth, mailing, recruit, registry, store
@@ -247,7 +247,7 @@ _중간열 = {
 }
 _짧은열 = {
     "검토_필요", "박사_석박통합", "등록년도", "현재_신분",
-    "박사_학위상태", "생년월일",
+    "박사_학위상태", "생년월일", YEAR_COLUMN,
 }
 
 
@@ -327,6 +327,23 @@ def 수식열채우기(행: dict, 적은값: dict, 수식들: dict | None = None
                           빈칸 if 빈칸 is not None else {c: "" for c in 모든열()})
 
 
+def 채용연도고르개(이름: str = "채용연도", 기본: int | None = None) -> str:
+    """채용 시작할 때 고르는 입사 목표 연도 (올해 ~ 2년 뒤, 기본 올해)."""
+    from ..recruit import 올해
+
+    올 = 올해()
+    기본 = 기본 or 올
+    return (f"<select name='{이름}' title='입사 목표 연도 — 채용 건은 연도별로 따로 관리합니다'>"
+            + "".join(f"<option value='{y}'{' selected' if y == 기본 else ''}>{y}년 입사</option>"
+                      for y in range(올 - 1, 올 + 3))
+            + "</select>")
+
+
+def 연도글(p) -> str:
+    """입사 목표 연도 칸 값. 채용 중인 건만 연도를 보인다."""
+    return str(p.연도) if p is not None and p.시작함 and p.연도 else ""
+
+
 def _표값맵() -> dict[str, dict[str, str]]:
     """추출 결과에 없는 열의 값. {지원자_ID: {열: 값}}
 
@@ -345,6 +362,7 @@ def _표값맵() -> dict[str, dict[str, str]]:
         칸["과제"] = 과제명.get(p.project_id, "")
         칸["최종상태"] = p.최종상태
         칸["채용_비고"] = p.채용_비고
+        칸[YEAR_COLUMN] = 연도글(p)
         for 단계 in STAGES:
             칸[단계] = p.단계상태.get(단계, "")
     for cid, 보낸것 in mailing.sent_summary().items():

@@ -21,7 +21,7 @@ from ...schemas import columns as table_columns
 
 from ..state import audit, auth, CONTENT_TYPES, mailing, recruit, registry, store
 
-from ..columns import 덧값, 수식열채우기
+from ..columns import 연도글, 덧값, 수식열채우기
 from ..mail_targets import _안보낸것, _안보낸수
 from ..layout import _page, _알림, _없는주소, _정적JS
 from ..router import 라우트
@@ -130,7 +130,9 @@ def _mail_vars(rec, 진행맵=None) -> dict[str, str]:
         값["부서"] = 부서명.get(p.부서_id, "")
         값["과제"] = 과제명.get(p.project_id, "")
         값["최종상태"] = p.최종상태
+        값["입사_목표연도"] = 연도글(p)
     값.setdefault("부서", "")
+    값.setdefault("입사_목표연도", "")
     값.setdefault("과제", "")
     값.setdefault("최종상태", "")
     if store.field_formulas():
@@ -224,7 +226,7 @@ def _mail_var_groups() -> list[tuple[str, list[str]]]:
         ("지원자", [c for c in 기본 if c == "이름" or c in 모든열]),
         ("현재·학력", 학력),
         ("연구·경력", 연구),
-        ("채용", ["부서", "과제", "최종상태"]),
+        ("채용", ["입사_목표연도", "부서", "과제", "최종상태"]),
     ]
     if 나머지:
         묶음.append(("그 밖의 열", 나머지))
@@ -244,6 +246,7 @@ MAIL_VAR_NOTES = {
     "부서": "채용 현황에서 배정한 부서",
     "과제": "채용 현황에서 배정한 과제",
     "최종상태": "단계 상태에서 계산 (예: 기술 면접 합격)",
+    "입사_목표연도": "채용 건의 입사 목표 연도 (예: 2027)",
 }
 
 
@@ -1049,7 +1052,7 @@ def _mail_test_page(tid: int, me: User, error: str = "", msg: str = "",
     )
 
 
-def _mail_log_page(me: User, tid: int = 0) -> bytes:
+def _mail_log_page(me: User, tid: int = 0, 연도: str = "") -> bytes:
     """발송 이력. 템플릿을 하나 고르면 **안 보낸 사람**까지 같이 보여준다.
 
     예전에는 모든 템플릿의 기록이 한 덩어리로 쏟아져서 "이 안내를 누가 받았나"
@@ -1094,10 +1097,25 @@ def _mail_log_page(me: User, tid: int = 0) -> bytes:
             )
         else:
             남은것 = _안보낸것(tpl, me)
+            # 입사 목표 연도로 좁혀 보기 (사람마다 지금 진행 중인 건 기준)
+            진행 = recruit.all()
+            건연도 = {cid: 연도글(진행.get(cid)) for cid in 남은것}
+            있는연도 = sorted({y for y in 건연도.values() if y})
+            if 연도:
+                남은것 = {cid: c for cid, c in 남은것.items() if 건연도.get(cid) == 연도}
+            연도고르기 = (
+                "<p style='display:flex;flex-wrap:wrap;gap:4px 0'>입사 목표 연도: "
+                + "".join(
+                    f"<a class='btn sec' href='/mail/log?tpl={tpl.id}"
+                    + (f"&ry={y}" if y else "") + "'"
+                    + (" style='border-color:var(--accent);color:var(--accent);font-weight:700'"
+                       if y == 연도 else "") + f">{y or '전체'}</a> "
+                    for y in ["", *있는연도])
+                + "</p>" if len(있는연도) > 1 or 연도 else "")
             조건표시 = " · ".join(html.escape(c) for c in tpl.조건들)
             if not 남은것:
                 빠진것 = (
-                    "<div class='card'><h2>빠진 사람 없습니다</h2>"
+                    "<div class='card'><h2>빠진 사람 없습니다</h2>" + 연도고르기 +
                     f"<p class='muted'>보내야 하는 때: <b>{조건표시}</b> — "
                     "여기 해당하는 사람은 모두 이 메일을 받았습니다.</p></div>"
                 )
@@ -1107,6 +1125,7 @@ def _mail_log_page(me: User, tid: int = 0) -> bytes:
                     f" value='{html.escape(cid)}' checked> "
                     f"{html.escape(이름맵.get(cid, cid))}</label></td>"
                     f"<td>{html.escape(조건)}</td>"
+                    f"<td>{html.escape(건연도.get(cid, ''))}</td>"
                     f"<td class='muted'>{html.escape(recruit.get(cid).채용시작일시[:10])}</td>"
                     f"<td><a href='/candidate?id={html.escape(cid)}'>상세</a></td></tr>"
                     for cid, 조건 in sorted(
@@ -1115,6 +1134,7 @@ def _mail_log_page(me: User, tid: int = 0) -> bytes:
                 빠진것 = (
                     "<div class='card'>"
                     f"<h2>안 보낸 사람 <span class='pill p-안본것'>{len(남은것)}</span></h2>"
+                    + 연도고르기 +
                     f"<p class='muted'>보내야 하는 때: <b>{조건표시}</b>. "
                     "지금 이 상태인데 이 메일을 아직 못 받은 사람입니다. "
                     "이미 받은 사람과 탈락 메일을 받은 사람은 빠져 있습니다.</p>"
@@ -1122,7 +1142,8 @@ def _mail_log_page(me: User, tid: int = 0) -> bytes:
                     f"<input type='hidden' name='template' value='{tpl.id}'>"
                     f"<input type='hidden' name='back' value='/mail/log?tpl={tpl.id}'>"
                     "<div class='scroll'><table data-name='안 보낸 사람'>"
-                    "<tr><th>지원자</th><th>지금 상태</th><th>채용 시작</th><th></th></tr>"
+                    "<tr><th>지원자</th><th>지금 상태</th><th>입사 목표 연도</th>"
+                    "<th>채용 시작</th><th></th></tr>"
                     + 줄 + "</table></div>"
                     + ("<p><button type='submit'>고른 사람에게 이 메일 쓰기</button>"
                        "<span class='muted'> 한 통씩 작성창이 떠서 확인하고 보냅니다."
@@ -1272,7 +1293,7 @@ def get_mail_log(self, me, path):
         로그tid = int((params.get("tpl") or ["0"])[0])
     except ValueError:
         로그tid = 0
-    return self._send(_mail_log_page(me, 로그tid))
+    return self._send(_mail_log_page(me, 로그tid, (params.get("ry") or [""])[0].strip()))
     return _없는주소(self)
 
 

@@ -22,7 +22,7 @@ from ...mailing import DEFAULT_RECIPIENT
 from ...matching import GRADE_RUBRIC
 from ...names import LIST_TIERS, observe_record
 from ...normalize import MULTI_SEP
-from ...recruit import RECRUIT_COLUMNS, STARTED_COLUMN
+from ...recruit import RECRUIT_COLUMNS, STARTED_COLUMN, 올해, _연도 as _연도값
 from ...schemas import (
     columns as table_columns, CVRecord, is_tier_venue, NAME_COLUMNS, Paper, Patent,
     게재상태_ENUM, 저자구분_ENUM, 특허상태_ENUM, 특허지역_ENUM,
@@ -36,6 +36,7 @@ from .match import _등급칸
 from ..state import audit, auth, CONTENT_TYPES, mailing, recruit, registry, store
 from ..jobs import _enqueue, _set_status, _status, _status_lock, 검토표시, 원본과제경로
 from ..columns import (
+    채용연도고르개,
     열이름도움,
     _cell, _editable, _tsv_to_xlsx, _볼수있나, _표값맵, MAIL_COLUMN, MANAGE_COLUMNS, 라벨, 머리글, 열폭,
     추가열, 엑셀열, 표열,
@@ -199,7 +200,7 @@ def _dashboard(me: User, q: str = "", review_only: bool = False, 년도: str = "
     # 파란 단추는 **한 줄에 하나**만 둔다. 셋이 나란히 파랗게 있으면 무엇이
     # 주된 일인지 알 수 없고, 화면이 시끄럽다.
     묶음단추 = 메일단추 + (
-        "<button formaction='/candidates/start' class='sec'>채용 시작</button> "
+        채용연도고르개() + " <button formaction='/candidates/start' class='sec'>채용 시작</button> "
         "<button formaction='/candidates/stop' class='sec'>채용 현황에서 내리기</button> "
         if 채용가능 else ""
     )
@@ -861,23 +862,37 @@ def _candidate_page(지원자_ID: str, me: User, error: str = "",
     )
 
     진행 = recruit.get(지원자_ID)
-    if 진행.시작함:
-        채용줄 = (
-            f"<span class='pill p-처리중'>채용 중</span> "
-            f"<span class='muted'>{html.escape(진행.채용시작일시)} 시작</span>"
+    채용고침 = can(me, "채용현황_수정")
+    # 입사 목표 연도별 채용 건 — 지난 해 건도 기록으로 남아 있다
+    건줄 = []
+    for 건 in reversed(recruit.건들(지원자_ID)):
+        if not (건.시작함 or 건.단계상태 or 건.부서_id or 건.채용_비고):
+            continue
+        건줄.append(
+            f"<div style='margin:2px 0'><b>{건.연도}년 입사 목표</b> "
+            + (f"<span class='pill p-처리중'>채용 중</span> " if 건.시작함
+               else "<span class='pill p-대기중'>내림</span> ")
+            + f"<span class='muted'>{html.escape(건.최종상태)}"
+            + (f" · {html.escape(건.채용시작일시[:10])} 시작" if 건.시작함 else "") + "</span> "
+            + (f"<a href='/recruit?year={건.연도}'>채용 현황</a>" if 건.시작함 else "")
             + ("<form method='post' action='/candidates/stop' style='display:inline'>"
                f"<input type='hidden' name='id' value='{html.escape(지원자_ID)}'>"
+               f"<input type='hidden' name='year' value='{건.연도}'>"
                "<button class='sec' style='margin-left:8px'>채용 현황에서 내리기</button>"
-               "</form>" if can(me, "채용현황_수정") else "")
-        )
+               "</form>" if 채용고침 and 건.시작함 else "")
+            + "</div>")
+    시작폼 = (
+        "<form method='post' action='/candidates/start' style='display:inline'>"
+        f"<input type='hidden' name='id' value='{html.escape(지원자_ID)}'>"
+        + 채용연도고르개() + "<button style='margin-left:4px'>"
+        + ("다른 해로 채용 시작" if 진행.시작함 else "채용 시작") + "</button></form>"
+        if 채용고침 and (not 진행.시작함 or 진행.끝남) else "")
+    if 건줄:
+        채용줄 = "".join(건줄) + (f"<div style='margin-top:4px'>{시작폼}</div>" if 시작폼 else "")
     else:
         채용줄 = (
             "<span class='pill p-대기중'>인재 Pool</span> "
-            "<span class='muted'>아직 채용 절차를 시작하지 않았습니다</span>"
-            + ("<form method='post' action='/candidates/start' style='display:inline'>"
-               f"<input type='hidden' name='id' value='{html.escape(지원자_ID)}'>"
-               "<button style='margin-left:8px'>채용 시작</button></form>"
-               if can(me, "채용현황_수정") else "")
+            "<span class='muted'>아직 채용 절차를 시작하지 않았습니다</span> " + 시작폼
         )
 
     관리 = (
@@ -1092,7 +1107,7 @@ def _candidate_page(지원자_ID: str, me: User, error: str = "",
     if 진행.시작함:
         부서명 = {d["id"]: d["이름"] for d in auth.departments()}
         과제명 = {p_["id"]: p_["이름"] for p_ in auth.projects()}
-        배정 = " · ".join(x for x in (부서명.get(진행.부서_id, ""),
+        배정 = " · ".join(x for x in (f"{진행.연도}년 입사 목표", 부서명.get(진행.부서_id, ""),
                                      과제명.get(진행.project_id, ""), 진행.최종상태) if x)
     상태 = ((f"<span class='pill p-처리중'>채용 중</span>"
             + (f" <span class='muted'>{html.escape(배정)}</span>" if 배정 else ""))
@@ -1100,10 +1115,11 @@ def _candidate_page(지원자_ID: str, me: User, error: str = "",
     검토딱지 = ("<a class='pill p-검토필요' href='#검토'>검토할 것 있음</a>"
              if 검토카드 and "p-검토필요" in 검토카드.split("</h2>", 1)[0] else "")
     채용단추 = ""
-    if can(me, "채용현황_수정") and not 진행.시작함:
+    if can(me, "채용현황_수정") and (not 진행.시작함 or 진행.끝남):
         채용단추 = ("<form method='post' action='/candidates/start' style='display:inline'>"
                 f"<input type='hidden' name='id' value='{html.escape(지원자_ID)}'>"
-                "<button>채용 시작</button></form> ")
+                + 채용연도고르개() + " <button>"
+                + ("다른 해로 채용 시작" if 진행.시작함 else "채용 시작") + "</button></form> ")
     메일단추 = ("<a class='btn sec' href='#메일'>메일</a> " if can(me, "메일_발송") else "")
     머리카드 = f"""
         <div class='card phead'>
@@ -1743,24 +1759,31 @@ def post_candidates_start(self, me, path):
     ]
     시작 = path.endswith("/start")
     보이는 = auth.visible_project_ids(me)
+    try:
+        연도값 = (data.get("채용연도") or data.get("year") or [""])[0].strip()
+        연도 = _연도값(연도값) if 연도값 else None
+    except ValueError as exc:
+        return self._redirect("/?err=" + urllib.parse.quote(str(exc)))
     한것: list[str] = []
     for cid in dict.fromkeys(ids):
         if store.get(cid) is None:
             continue
         if 보이는 is not None and recruit.get(cid).project_id not in 보이는:
             continue
-        바뀜 = (recruit.start(cid, me.아이디) if 시작
-              else recruit.stop(cid, me.아이디))
+        건해 = 연도 if 시작 else (연도 or recruit.get(cid).연도)
+        바뀜 = (recruit.start(cid, me.아이디, 연도) if 시작
+              else recruit.stop(cid, me.아이디, 연도))
         if 바뀜:
             한것.append(cid)
             audit.record(me.아이디, "채용현황", cid, 항목="채용 절차",
-                         이전값="" if 시작 else "채용 중",
-                         새값="채용 중" if 시작 else "",
+                         이전값="" if 시작 else f"채용 중 ({건해}년 입사 목표)",
+                         새값=f"채용 중 ({건해 or 올해()}년 입사 목표)" if 시작 else "",
                          비고="채용 시작" if 시작 else "채용 현황에서 내림")
     if not 한것:
         return self._redirect("/?msg=" + urllib.parse.quote(
             "고를 사람을 먼저 체크하세요." if not ids else "이미 그 상태입니다."))
-    말 = (f"{len(한것)}명 채용을 시작했습니다. 채용 현황에서 이어서 관리하세요."
+    말 = (f"{len(한것)}명 채용을 시작했습니다 ({연도 or 올해()}년 입사 목표). "
+         "채용 현황에서 이어서 관리하세요."
          if 시작 else f"{len(한것)}명을 채용 현황에서 내렸습니다. "
                      "진행 상황은 지우지 않았습니다.")
     return self._redirect("/?msg=" + urllib.parse.quote(말))
