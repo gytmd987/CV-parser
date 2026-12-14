@@ -36,7 +36,7 @@ from .match import _등급칸
 from ..state import audit, auth, CONTENT_TYPES, mailing, recruit, registry, store
 from ..jobs import _enqueue, _set_status, _status, _status_lock, 검토표시, 원본과제경로
 from ..columns import (
-    채용연도고르개,
+    채용연도고르개, 링크칩,
     열이름도움,
     _cell, _editable, _tsv_to_xlsx, _볼수있나, _표값맵, MAIL_COLUMN, MANAGE_COLUMNS, 라벨, 머리글, 열폭,
     추가열, 엑셀열, 표열,
@@ -137,6 +137,10 @@ def _dashboard(me: User, q: str = "", review_only: bool = False, 년도: str = "
                     + (f"<a href='/candidate?id={urllib.parse.quote(cid)}#검토'>{v}</a>"
                        if 남음 else v)
                     + "</td>")
+                continue
+            if c == "개인_링크":
+                v = str(row.get(c, "") or "")
+                cells.append(f"<td class='{폭}' title='{html.escape(v)}'>{링크칩(v)}</td>")
                 continue
             if c == "구글_스칼라_링크":
                 # 표에서는 **눌러서 여는 링크**다. 여기서 칸을 눌러 고치게 하면
@@ -530,6 +534,14 @@ def _candidate_page(지원자_ID: str, me: User, error: str = "",
             보기 = ("<a href='#검토'>아래 검토 카드에서 항목별로 봅니다 →</a>"
                   f"<br><span class='muted'>{html.escape(보일글)}</span>")
         줄표시 = " class='needs'" if c in 검토열 else ""
+        # 링크 칸은 고치는 칸 옆에 **눌러서 여는 링크**를 같이 둔다
+        링크줄 = ""
+        if c in ("개인_링크", "구글_스칼라_링크") and 값.strip():
+            링크줄 = ("<div style='margin-top:4px'>"
+                    + (링크칩(값) if c == "개인_링크" else
+                       f"<a href='{html.escape(값)}' target='_blank' rel='noopener noreferrer'>"
+                       "구글 스칼라 열기 ↗</a>" if 값.startswith("http") else "")
+                    + "</div>")
         # 검토_사유는 아래 검토 카드가 관리한다. 여기서 글을 고치면 '확인함'
         # 표시와 짝이 안 맞는다.
         if (not 수정가능 or c in READONLY_FIELDS or c == "검토_사유"
@@ -537,7 +549,7 @@ def _candidate_page(지원자_ID: str, me: User, error: str = "",
             항목행.append(
                 f"<tr{줄표시}><th style='width:180px'>{html.escape(이름표[c])}"
                 f"{검토배지(c)}</th>"
-                f"<td style='white-space:normal;max-width:none'>{보기}</td></tr>"
+                f"<td style='white-space:normal;max-width:none'>{보기}{링크줄}</td></tr>"
             )
             continue
         번호 += 1
@@ -555,7 +567,7 @@ def _candidate_page(지원자_ID: str, me: User, error: str = "",
             f"<tr{줄표시}><th style='width:180px'>{html.escape(이름표[c])}"
             f"{검토배지(c)}</th>"
             f"<td style='white-space:normal;max-width:none'>"
-            f"{입력칸(c, 이전값, f'값_{번호}')}</td></tr>"
+            f"{입력칸(c, 이전값, f'값_{번호}')}{링크줄}</td></tr>"
         )
 
     사용자열 = store.fields()

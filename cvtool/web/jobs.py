@@ -10,7 +10,7 @@ import threading
 import traceback
 from pathlib import Path
 
-from .. import projects as projectsmod, review
+from .. import links, projects as projectsmod, review
 from ..config import settings
 from ..dedup import find_duplicates, fingerprint
 from ..extract import extract_cv_from_text
@@ -179,7 +179,7 @@ def _resume_jobs() -> int:
     return len(남은것)
 
 
-def _빈칸채우기(지원자_ID: str, 새것, text: str, filename: str) -> None:
+def _빈칸채우기(지원자_ID: str, 새것, text: str, filename: str, 파일=None) -> None:
     """다시 읽은 결과에서 **비어 있던 새 항목만** 옮긴다.
 
     재분석은 레코드를 통째로 갈아 끼워서, 사람이 고쳐 둔 학교·경력이 날아간다.
@@ -195,6 +195,8 @@ def _빈칸채우기(지원자_ID: str, 새것, text: str, filename: str) -> Non
         if not getattr(옛것, 항목) and getattr(새것, 항목):
             setattr(옛것, 항목, getattr(새것, 항목))
             채운것.append(항목)
+    if not 옛것.개인_링크 and links.붙이기(옛것, text, 파일):
+        채운것.append("개인_링크")
     if 채운것:
         store.save(옛것, 원문_텍스트=text)
         audit.record("시스템", "지원자", 지원자_ID, 비고="빈 항목 채우기: " + ", ".join(채운것))
@@ -238,6 +240,60 @@ def _worker() -> None:
             _jobs.task_done()
 
 
+#: 옛 지원자 개인 링크 채우기를 한 번 했다는 표시 (데이터 폴더)
+링크채움표시 = "링크채움_1.done"
+
+
+def 링크채우기() -> int:
+    """개인 링크가 빈 지원자를 **보관된 원본(없으면 보관 원문)** 에서 채운다. 채운 사람 수.
+
+    링크는 글자 그대로 읽는 것이라 LLM 이 필요 없다 — 재분석 없이 바로 채운다.
+    사람이 적은 칸 · 나머지 항목은 건드리지 않는다.
+    """
+    채움 = 0
+    for rec in store.list_all():
+        if rec.개인_링크:
+            continue
+        파일 = store.file_path(rec.지원자_ID)
+        try:
+            text = extract_text(파일) if 파일 else store.get_text(rec.지원자_ID)
+        except Exception:  # noqa: BLE001 - 한 사람 실패로 멈추지 않는다
+            text = store.get_text(rec.지원자_ID)
+        if not (text or 파일):
+            continue
+        옛스칼라 = rec.구글_스칼라_링크
+        if links.붙이기(rec, text or "", 파일):
+            최신 = store.get(rec.지원자_ID)      # 그사이 바뀐 것을 덮지 않게 두 칸만 옮긴다
+            if 최신 is None:
+                continue
+            최신.개인_링크 = rec.개인_링크
+            if 최신.구글_스칼라_링크 == 옛스칼라:
+                최신.구글_스칼라_링크 = rec.구글_스칼라_링크
+            store.save(최신)
+            audit.record("시스템", "지원자", rec.지원자_ID, 항목="개인_링크",
+                         새값=rec.개인_링크, 비고="CV 에서 개인 링크 채움")
+            채움 += 1
+    return 채움
+
+
+def 링크채우기_시작() -> None:
+    """처음 한 번만 뒤에서 돈다 (원본 PDF 를 다시 읽으므로 화면을 막지 않는다)."""
+    표시 = DATA_DIR / 링크채움표시
+    if 표시.exists():
+        return
+
+    def 돌기():
+        try:
+            n = 링크채우기()
+            표시.write_text(f"{now_kst().isoformat()} {n}\n", encoding="utf-8")
+            if n:
+                print(f"옛 지원자 {n}명의 개인 링크를 CV 에서 채웠습니다.")
+        except Exception:  # noqa: BLE001
+            traceback.print_exc()
+
+    threading.Thread(target=돌기, name="링크채우기", daemon=True).start()
+
+
 def 검토표시(cid: str, 사유: str, 끝냄: bool, 누가: str) -> bool:
     """검토 항목 하나를 «확인함» 으로 (끝냄=False 면 되돌림). 남은 게 없으면 검토_필요를 내린다.
 
@@ -270,9 +326,13 @@ def 등록마무리(rec, text: str, filename: str, 지원자_ID: str, 저장_파
 
     이름 사전 · 중복 검토 · 저장 · (서버 LLM 이면) 자동 매칭까지 — 누가 분석했든 같은 길.
     """
+    # 개인 링크 — 본문과 원본 파일 속 하이퍼링크에서 (LLM 이 아니라 글자 그대로 읽는다)
+    파일 = (store.files_dir / 저장_파일명) if 저장_파일명 else None
+    파일 = 파일 if 파일 is not None and 파일.is_file() else None
     if 메모 == 채우기메모:
-        _빈칸채우기(지원자_ID, rec, text, filename)
+        _빈칸채우기(지원자_ID, rec, text, filename, 파일)
         return "완료"
+    links.붙이기(rec, text, 파일)
     # 재분석이면 사람이 골라 둔 대표 논문을 이어받는다 (같은 제출처 · 연도 · 제목)
     옛 = store.get(지원자_ID)
     if 옛 is not None:

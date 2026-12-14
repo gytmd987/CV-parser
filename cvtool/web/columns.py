@@ -237,7 +237,7 @@ def 엑셀열(registry_=None) -> list[str]:
 #: 열 이름별 너비 등급. 값이 짧은 열에 넓은 자리를 주면 정작 긴 글이 잘린다.
 _넓은열 = {
     "경력_요약", "검토_사유", "연구분야_키워드", "보유기술", "수상실적", "1저자_해외논문_제출처",
-    "메일_발송이력", "비고", "채용_비고", "현재_소속_상세", "중복_메모", "원본_파일명",
+    "메일_발송이력", "비고", "채용_비고", "개인_링크", "현재_소속_상세", "중복_메모", "원본_파일명",
 }
 _중간열 = {
     "한글_이름", "영문_이름", "이메일", "전화번호", "현재_소속", "부서", "과제",
@@ -325,6 +325,16 @@ def 수식열채우기(행: dict, 적은값: dict, 수식들: dict | None = None
         return set()
     return colformula.채우기(행, 수식들, 적은값,
                           빈칸 if 빈칸 is not None else {c: "" for c in 모든열()})
+
+
+def 링크칩(글: str) -> str:
+    """개인 링크 칸 글 → 눌러서 여는 이름표들. http(s) 주소만 링크가 된다."""
+    from ..links import 읽기
+
+    조각 = [f"<a href='{html.escape(주소)}' target='_blank' rel='noopener noreferrer'"
+           f" title='{html.escape(주소)}'>{html.escape(이름)} ↗</a>"
+           for 이름, 주소 in 읽기(글)]
+    return " · ".join(조각) if 조각 else html.escape(글 or "")
 
 
 def 채용연도고르개(이름: str = "채용연도", 기본: int | None = None) -> str:

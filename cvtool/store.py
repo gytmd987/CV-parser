@@ -287,7 +287,7 @@ class CandidateStore:
     def save(
         self,
         rec: CVRecord,
-        원문_텍스트: str = "",
+        원문_텍스트: str | None = None,
         저장_파일명: str | None = None,
         지문: list[str] | None = None,
         중복_메모: str | None = None,
@@ -299,7 +299,15 @@ class CandidateStore:
             if settings.retention_months > 0
             else ""
         )
-        보관할_원문 = 원문_텍스트 if settings.store_cv_text else ""
+        if 원문_텍스트 is None and settings.store_cv_text:
+            # 원문을 안 넘긴 저장(사람이 칸 하나 고침 등)은 **보관해 둔 원문을 그대로 둔다.**
+            # 예전에는 빈 글로 덮어써서, 아무 칸이나 고치면 «재업로드 없이 재분석» 할
+            # 원문이 사라졌다.
+            있던 = self._conn.execute(
+                "SELECT 원문_텍스트 FROM candidates WHERE 지원자_ID=?", (rec.지원자_ID,)
+            ).fetchone()
+            원문_텍스트 = (있던["원문_텍스트"] or "") if 있던 else ""
+        보관할_원문 = (원문_텍스트 or "") if settings.store_cv_text else ""
         if 저장_파일명 is None:  # 재분석 등에서 기존 값을 유지
             row = self._conn.execute(
                 "SELECT 저장_파일명 FROM candidates WHERE 지원자_ID=?", (rec.지원자_ID,)

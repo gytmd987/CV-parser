@@ -248,7 +248,9 @@ def main() -> int:
     print(f"http://{HOST}:{PORT}/ 에서 실행합니다. (Ctrl+C 로 종료)")
     from .pages.notify import 알림시작
 
-    알림시작()                  # 평일 오전 9시 새 지원자 알림 메일 (켜져 있을 때만 보낸다)
+    알림시작()                  # 새 지원자 알림 메일 (켜져 있을 때만 보낸다)
+    from .jobs import 링크채우기_시작
+    링크채우기_시작()            # 옛 지원자 개인 링크를 CV 원본에서 한 번 채운다 (뒤에서)
     ThreadingHTTPServer((HOST, PORT), Handler).serve_forever()
     return 0
 
