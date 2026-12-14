@@ -231,7 +231,9 @@ def _표모양설정(설정: dict, data: dict) -> None:
         설정["촘촘히"] = bool(data.get("tight"))
         # '기본색' 을 켜 두면 색을 저장하지 않는다 — 화면 테마를 따라가게.
         색 = (data.get("headbg") or [""])[0].strip()
-        설정["머리배경"] = "" if data.get("headbgoff") else 색
+        # 색은 style 속성에 그대로 들어간다 — #rrggbb 모양만 받는다.
+        설정["머리배경"] = "" if data.get("headbgoff") or not re.fullmatch(
+            r"#[0-9a-fA-F]{6}", 색) else 색
 
 
 def _블록설정(b, data: dict) -> tuple[dict, str]:

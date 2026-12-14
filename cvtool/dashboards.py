@@ -351,6 +351,8 @@ class Dashboard:
     지운일시: str = ""
     지운이: str = ""
     지운이름: str = ""
+    #: 고칠 때마다 1 씩 는다. 에이전트가 «읽은 뒤 그사이 누가 고쳤나» 를 본다.
+    판: int = 0
 
     @property
     def 폭(self) -> str:
@@ -374,6 +376,8 @@ class DashboardStore:
         for 열 in ("지운일시", "지운이", "지운이름"):
             if 열 not in 있는열:
                 self._conn.execute(f"ALTER TABLE dashboards ADD COLUMN {열} TEXT DEFAULT ''")
+        if "판" not in 있는열:
+            self._conn.execute("ALTER TABLE dashboards ADD COLUMN 판 INTEGER DEFAULT 0")
         블록열 = {r["name"] for r in self._conn.execute("PRAGMA table_info(blocks)")}
         if "지운일시" not in 블록열:
             self._conn.execute("ALTER TABLE blocks ADD COLUMN 지운일시 TEXT DEFAULT ''")
@@ -474,7 +478,7 @@ class DashboardStore:
     def set_width(self, did: int, 너비: str) -> None:
         if 너비 not in WIDTHS:
             return
-        self._conn.execute("UPDATE dashboards SET 너비=? WHERE id=?", (너비, did))
+        self._conn.execute("UPDATE dashboards SET 너비=?, 판=판+1 WHERE id=?", (너비, did))
         self._conn.commit()
 
     def rename(self, did: int, 이름: str, 설명: str | None = None) -> None:
@@ -488,7 +492,7 @@ class DashboardStore:
         if 옛 is None:
             return
         self._conn.execute(
-            "UPDATE dashboards SET 이름=?, 설명=?, 수정일시=? WHERE id=?",
+            "UPDATE dashboards SET 이름=?, 설명=?, 수정일시=?, 판=판+1 WHERE id=?",
             (이름, 옛.설명 if 설명 is None else 설명,
              now_kst().strftime("%Y-%m-%d %H:%M:%S"), did),
         )
@@ -584,7 +588,7 @@ class DashboardStore:
     # -- 블록 ---------------------------------------------------------------
     def _touch(self, did: int) -> None:
         self._conn.execute(
-            "UPDATE dashboards SET 수정일시=? WHERE id=?",
+            "UPDATE dashboards SET 수정일시=?, 판=판+1 WHERE id=?",
             (now_kst().strftime("%Y-%m-%d %H:%M:%S"), did),
         )
 
@@ -676,6 +680,18 @@ class DashboardStore:
             self._conn.execute("UPDATE blocks SET 순서=? WHERE id=?", (i, x.id))
         self._touch(b.dashboard_id)
         self._conn.commit()
+
+    @atomic
+    def place_block(self, bid: int, 자리: int) -> None:
+        """블록을 자리(1 부터)로 옮긴다. 넘치면 맨 끝."""
+        b = self.block(bid)
+        if b is None:
+            return
+        형제 = [x.id for x in self.blocks(b.dashboard_id) if x.id != bid]
+        형제.insert(max(0, min(len(형제), int(자리) - 1)), bid)
+        for i, x in enumerate(형제, start=1):
+            self._conn.execute("UPDATE blocks SET 순서=? WHERE id=?", (i, x))
+        self._touch(b.dashboard_id)
 
     def delete_block(self, bid: int) -> str:
         b = self.block(bid)

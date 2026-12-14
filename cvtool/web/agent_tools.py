@@ -122,6 +122,10 @@ def _기록(me: User, cid: str, 비고: str, 항목: str = "", 새값: str = "")
 - **사람이 확인하라고 한 것만, 또는 CV 원문 · 사전과 대조해 실제로 맞는지 본 것만** 확인함으로 한다.
   값이 틀렸으면 확인함으로 넘기지 말고 `candidate_update` 로 고치거나 사람에게 알린다.
 
+## 대시보드 (사람이 «대시보드 만들어줘 / 고쳐줘» 라고 하면)
+- 먼저 `dash_guide` 를 읽는다. 대시보드 도구의 규칙 · 수식 문법 · 블록 모양이 모두 거기 있다.
+- 에이전트는 자기가 만든 대시보드만 고칠 수 있다. 남의 것은 `dash_copy` 로 복사해서 고친다.
+
 ## 그 밖에
 - `candidates_search` · `candidate_get` · `projects_list` 로 저장된 정보를 본다.
 - `candidate_update` 로 지원자 항목 하나를 고친다 (사람이 시킨 것만). 이전값이 지금 값과
@@ -703,6 +707,13 @@ def _venue_list_remove(me: User, args: dict) -> dict:
     도구("venue_list_remove", "우수 학회·저널 리스트에서 뺀다 (그 학회·저널은 미분류가 된다).",
        _입력(("이름",), 이름=_글("venue_list 의 이름 그대로")), "명칭_관리", _venue_list_remove),
 )}
+
+
+# 대시보드 도구 — 따로 둔 모듈 (`agent_dash.py`). 설명서도 거기 있고 에이전트만 받는다.
+from . import agent_dash as _대시  # noqa: E402
+
+for _이름, _설명, _입력모양, _권한, _처리 in _대시.도구목록():
+    도구들[_이름] = 도구(_이름, _설명, _입력모양, _권한, _처리)
 
 
 def 부르기(me: User, 이름: str, args: dict | None) -> dict:
