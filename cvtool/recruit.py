@@ -476,6 +476,14 @@ class RecruitStore:
         self._conn.commit()
         return before
 
+    def 쓰는건수(self, *, 부서_id: int | None = None, project_id: int | None = None) -> int:
+        """그 부서 · 과제가 배정된 채용 건 수 (연도 상관없이). 지우기 전에 본다."""
+        if 부서_id is not None:
+            return self._conn.execute("SELECT COUNT(*) c FROM recruit WHERE 부서_id=?",
+                                      (부서_id,)).fetchone()["c"]
+        return self._conn.execute("SELECT COUNT(*) c FROM recruit WHERE project_id=?",
+                                  (project_id,)).fetchone()["c"]
+
     @atomic
     def delete(self, 지원자_ID: str) -> None:
         self._conn.execute("DELETE FROM recruit WHERE 지원자_ID=?", (지원자_ID,))

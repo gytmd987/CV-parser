@@ -129,6 +129,12 @@ def _기록(me: User, cid: str, 비고: str, 항목: str = "", 새값: str = "")
 ## 추가한 열 (사람이 «○○ 열 만들어줘 / 이 사람들 ○○ 칸 채워줘» 라고 하면)
 - 먼저 `fields_guide` 를 읽는다. 열 정의는 자기가 만든 열만 고치고, 값은 모든 추가 열에 적을 수 있다.
 
+## 채용 현황 · 부서/과제 (사람이 «○○ 서류 합격 처리해줘 / 2027년 채용 시작해줘» 라고 하면)
+- 먼저 `recruit_guide` 를 읽는다. 채용 건은 입사 목표 연도별로 따로이고, 고칠 때는 지금 값을 같이 보낸다.
+
+## 그 밖의 관리 (재분석 · 수상 · 대표 논문 · 첨부 · 표 모양 · 과제 다듬기 · 메일 템플릿)
+- 먼저 `manage_guide` 를 읽는다. **메일 발송은 할 수 없다** — 템플릿만 준비하고, 보내는 것은 사람이 한다.
+
 ## 그 밖에
 - `candidates_search` · `candidate_get` · `projects_list` 로 저장된 정보를 본다.
 - `candidate_update` 로 지원자 항목 하나를 고친다 (사람이 시킨 것만). 이전값이 지금 값과
@@ -718,8 +724,11 @@ def _venue_list_remove(me: User, args: dict) -> dict:
 from . import agent_dash as _대시  # noqa: E402
 
 from . import agent_fields as _열도구  # noqa: E402
+from . import agent_manage as _관리도구  # noqa: E402
+from . import agent_recruit as _채용도구  # noqa: E402
 
-for _이름, _설명, _입력모양, _권한, _처리 in [*_대시.도구목록(), *_열도구.도구목록()]:
+for _이름, _설명, _입력모양, _권한, _처리 in [*_대시.도구목록(), *_열도구.도구목록(),
+                                         *_채용도구.도구목록(), *_관리도구.도구목록()]:
     도구들[_이름] = 도구(_이름, _설명, _입력모양, _권한, _처리)
 
 

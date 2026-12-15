@@ -421,6 +421,11 @@ class AuthStore:
         )
         self._conn.commit()
 
+    def 과제사용자수(self, project_id: int) -> int:
+        """그 과제에 묶인 계정 수 (현업). 과제를 지우면 그 사람들이 볼 곳을 잃는다."""
+        return self._conn.execute("SELECT COUNT(*) c FROM user_projects WHERE project_id=?",
+                                  (project_id,)).fetchone()["c"]
+
     def delete_project(self, project_id: int) -> None:
         self._conn.execute("DELETE FROM projects WHERE id=?", (project_id,))
         self._conn.commit()
