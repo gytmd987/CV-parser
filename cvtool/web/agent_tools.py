@@ -126,6 +126,9 @@ def _기록(me: User, cid: str, 비고: str, 항목: str = "", 새값: str = "")
 - 먼저 `dash_guide` 를 읽는다. 대시보드 도구의 규칙 · 수식 문법 · 블록 모양이 모두 거기 있다.
 - 에이전트는 자기가 만든 대시보드만 고칠 수 있다. 남의 것은 `dash_copy` 로 복사해서 고친다.
 
+## 추가한 열 (사람이 «○○ 열 만들어줘 / 이 사람들 ○○ 칸 채워줘» 라고 하면)
+- 먼저 `fields_guide` 를 읽는다. 열 정의는 자기가 만든 열만 고치고, 값은 모든 추가 열에 적을 수 있다.
+
 ## 그 밖에
 - `candidates_search` · `candidate_get` · `projects_list` 로 저장된 정보를 본다.
 - `candidate_update` 로 지원자 항목 하나를 고친다 (사람이 시킨 것만). 이전값이 지금 값과
@@ -312,7 +315,9 @@ def _candidate_get(me: User, args: dict) -> dict:
             "논문": [{"제목": p.제목, "제출처": p.제출처, "주저자": p.주저자}
                    for p in (getattr(rec, "논문", []) or [])][:100],
             "과제매칭": [{"과제": m["과제명"], "등급": 점수등급(m["점수"], m["평가됨"]), "사유": m["사유"]}
-                     for m in store.matches(rec.지원자_ID)]}
+                     for m in store.matches(rec.지원자_ID)],
+            # 사람이 추가한 열에 적힌 값 (고치기는 field_values_set)
+            "추가열": {k: v for k, v in store.custom_values(rec.지원자_ID).items() if v}}
 
 
 def _candidate_update(me: User, args: dict) -> dict:
@@ -712,7 +717,9 @@ def _venue_list_remove(me: User, args: dict) -> dict:
 # 대시보드 도구 — 따로 둔 모듈 (`agent_dash.py`). 설명서도 거기 있고 에이전트만 받는다.
 from . import agent_dash as _대시  # noqa: E402
 
-for _이름, _설명, _입력모양, _권한, _처리 in _대시.도구목록():
+from . import agent_fields as _열도구  # noqa: E402
+
+for _이름, _설명, _입력모양, _권한, _처리 in [*_대시.도구목록(), *_열도구.도구목록()]:
     도구들[_이름] = 도구(_이름, _설명, _입력모양, _권한, _처리)
 
 
