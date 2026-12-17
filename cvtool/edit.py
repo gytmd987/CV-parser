@@ -511,3 +511,43 @@ def custom_field_spec(field: dict, 긴글: bool = False) -> FieldSpec:
     if 긴글:
         return FieldSpec(이름, "긴글", [], "여러 줄을 쓸 수 있습니다")
     return FieldSpec(이름, "text", [])
+
+
+def 실적상태_바꾸기(rec, 논문: dict[int, tuple[str, str]] | None = None,
+               특허: dict[int, tuple[str, str]] | None = None) -> tuple[list[str], list[dict]]:
+    """논문 게재상태 · 특허 상태**만** 바꾼다 (화면 · 사내 코워크가 같이 쓴다).
+
+    `논문` / `특허` 는 {번호(1부터): (새 값, 읽었을 때 값)}. 읽은 뒤 그사이 바뀐 줄은
+    건드리지 않고 충돌로 돌려준다 (덮어쓰지 않는다). 다른 칸(제목 · 제출처 …)은 CV 에서
+    읽은 그대로 둔다. 값이 목록 밖이면 ValidationError — 아무것도 안 바꾼다.
+
+    돌려주는 것: (바뀐 것 설명들, 충돌 [{종류, 번호, 지금값}])
+    """
+    논문, 특허 = 논문 or {}, 특허 or {}
+    for 번호, (새, _전) in 논문.items():
+        if 새 not in 게재상태_ENUM:
+            raise ValidationError(f"논문 {번호}: 게재상태는 {'/'.join(게재상태_ENUM)} 중 하나여야 합니다")
+        if not 1 <= 번호 <= len(rec.논문):
+            raise ValidationError(f"논문 {번호}번은 없습니다 (1~{len(rec.논문)})")
+    for 번호, (새, _전) in 특허.items():
+        if 새 not in 특허상태_ENUM:
+            raise ValidationError(f"특허 {번호}: 상태는 {'/'.join(특허상태_ENUM)} 중 하나여야 합니다")
+        if not 1 <= 번호 <= len(rec.특허):
+            raise ValidationError(f"특허 {번호}번은 없습니다 (1~{len(rec.특허)})")
+    바뀜: list[str] = []
+    충돌: list[dict] = []
+    for 번호, (새, 전) in sorted(논문.items()):
+        p = rec.논문[번호 - 1]
+        if p.게재상태 != 전:
+            충돌.append({"종류": "논문", "번호": 번호, "지금값": p.게재상태})
+        elif 새 != p.게재상태:
+            바뀜.append(f"논문 {번호} ({p.제출처 or p.제목}) 게재상태 {p.게재상태}→{새}")
+            p.게재상태 = 새
+    for 번호, (새, 전) in sorted(특허.items()):
+        pt = rec.특허[번호 - 1]
+        if pt.상태 != 전:
+            충돌.append({"종류": "특허", "번호": 번호, "지금값": pt.상태})
+        elif 새 != pt.상태:
+            바뀜.append(f"특허 {번호} ({pt.제목 or pt.번호}) 상태 {pt.상태}→{새}")
+            pt.상태 = 새
+    return 바뀜, 충돌

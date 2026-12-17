@@ -159,3 +159,45 @@ def test_메일_템플릿은_만들고_고치지만_보내지는_않는다(web_c
     기록 = _됨(도구("mail_history", id=새["id"]))
     assert 기록["기록"] == [] and isinstance(기록["안_보낸_사람"], list)
     assert _됨(도구("mail_template_delete", id=새["id"]))["지움"] == "코워크 서류 합격 안내"
+
+
+def test_논문_특허_상태만_고친다(web_client, 도구):
+    from cvtool.schemas import Patent
+
+    store = web_client.module.store
+    store.save(CVRecord(지원자_ID="S1", 한글_이름="상태사람",
+                        논문=[Paper(제목="p", 제출처="Some Journal", 유형="저널", 저자구분="주저자",
+                                   국내해외="해외", 게재상태="심사중")],
+                        특허=[Patent(제목="t", 상태="출원", 국내해외="국내")]))
+    목록 = _됨(도구("candidate_research_status", 지원자_ID="S1"))
+    assert 목록["논문"][0]["게재상태"] == "심사중" and 목록["특허"][0]["상태"] == "출원"
+    _안됨(도구("candidate_research_status", 지원자_ID="S1",
+             논문=[{"번호": 1, "게재상태": "아무거나", "이전": "심사중"}]), "Rejected")
+    답 = _됨(도구("candidate_research_status", 지원자_ID="S1",
+                논문=[{"번호": 1, "게재상태": "게재", "이전": "심사중"}],
+                특허=[{"번호": 1, "상태": "등록", "이전": "등록"}]))          # 특허는 이전값이 틀림
+    assert len(답["바뀜"]) == 1 and 답["충돌"] == [{"종류": "특허", "번호": 1, "지금값": "출원"}]
+    rec = store.get("S1")
+    assert rec.논문[0].게재상태 == "게재" and rec.특허[0].상태 == "출원"
+    assert rec.논문[0].제목 == "p"                                    # 다른 칸은 그대로
+    assert rec.to_row(web_client.module.registry)["저널_수"] == "1"    # 이제 센다
+
+
+def test_상세_화면에서_상태를_고친다(web_client):
+    from cvtool.schemas import Patent
+
+    c = web_client
+    c.module.store.save(CVRecord(지원자_ID="S2", 한글_이름="화면상태",
+                                 논문=[Paper(제목="q", 제출처="J", 유형="저널", 저자구분="주저자",
+                                            국내해외="해외")],
+                                 특허=[Patent(제목="u", 상태="출원", 국내해외="해외")]))
+    화면 = c.get("/candidate?id=S2")
+    assert "name='게재_1'" in 화면 and "name='특허상태_1'" in 화면 and "논문 · 특허 저장" in 화면
+    c.post("/candidate/rep-papers", id="S2", 게재_1="심사중", 이전게재_1="게재",
+           특허상태_1="등록", 이전특허상태_1="출원")
+    rec = c.module.store.get("S2")
+    assert rec.논문[0].게재상태 == "심사중" and rec.특허[0].상태 == "등록"
+    # 그사이 바뀐 줄은 안 덮는다
+    _code, 화면 = c.post("/candidate/rep-papers", id="S2", 특허상태_1="출원", 이전특허상태_1="출원")
+    assert c.module.store.get("S2").특허[0].상태 == "등록" and "저장하지 않았습니다" in 화면
+    assert any(e.항목 == "논문 · 특허 상태" for e in c.module.audit.for_candidate("S2"))

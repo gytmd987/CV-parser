@@ -723,6 +723,16 @@ def _candidate_page(지원자_ID: str, me: User, error: str = "",
         return (f"<td><label><input type='checkbox' form='repform' name='대표' value='{i}'"
                 f"{' checked' if v['대표'] else ''} onchange='markDirty(this)'> 대표</label></td>")
 
+    def _상태칸(폼이름: str, 값: str, 고를것: list[str], 보기: str) -> str:
+        """논문 게재상태 · 특허 상태 — 고칠 수 있는 칸은 이것뿐이다 (나머지는 CV 그대로)."""
+        if not 수정가능:
+            return 보기
+        opts = "".join(f"<option{' selected' if o == 값 else ''}>{html.escape(o)}</option>"
+                       for o in 고를것)
+        return (f"<select form='repform' name='{폼이름}' data-orig='{html.escape(값)}'"
+                f" onchange='markDirty(this)'>{opts}</select>"
+                f"<input type='hidden' form='repform' name='이전{폼이름}' value='{html.escape(값)}'>")
+
     논문행 = "".join(
         f"<tr><td>{주저자배지 if v['주저자'] else 공저자배지}</td>"
         f"<td>{html.escape(v['유형'])}</td>"
@@ -732,18 +742,19 @@ def _candidate_page(지원자_ID: str, me: User, error: str = "",
            if v.get('제목') else html.escape(v['표시명']))
         + f"</td><td>{html.escape(v['연도'])}</td>"
         f"<td>{html.escape(v['국내해외'])}</td>"
-        + (f"<td>{심사중배지}</td>" if v['게재상태'] == "심사중"
-           else "<td class='muted'>게재</td>")
+        + "<td>" + _상태칸(f"게재_{i}", v['게재상태'], list(게재상태_ENUM),
+                           심사중배지 if v['게재상태'] == "심사중"
+                           else "<span class='muted'>게재</span>") + "</td>"
         + f"<td>{html.escape(v['등급'])}</td>" + _대표칸(i, v) + "</tr>"
         for i, v in enumerate(논문보기, start=1)
     )
     특허행 = "".join(
-        f"<tr><td>{html.escape(pt.상태)}</td>"
+        f"<tr><td>{_상태칸(f'특허상태_{n}', pt.상태, list(특허상태_ENUM), html.escape(pt.상태))}</td>"
         f"<td>{html.escape(pt.국가) or '-'}</td>"
         f"<td>{html.escape(pt.국내해외)}</td>"
         f"<td title='{html.escape(pt.제목)}'>{html.escape(pt.제목) or '-'}</td>"
         f"<td>{html.escape(pt.연도)}</td><td>{html.escape(pt.번호)}</td></tr>"
-        for pt in rec.특허
+        for n, pt in enumerate(rec.특허, start=1)
     )
     # 수상 — 논문·특허와 같은 모양의 목록. 명칭 관리는 안 한다 (적힌 그대로).
     def _수상줄(n: int, a) -> str:
@@ -808,11 +819,11 @@ def _candidate_page(지원자_ID: str, me: User, error: str = "",
         대표폼 = (
             "<form method='post' action='/candidate/rep-papers' id='repform' class='mergebar'>"
             f"<input type='hidden' name='id' value='{html.escape(지원자_ID)}'>"
-            "<button type='submit'>대표 논문 저장</button>"
-            "<span class='muted'>논문 · 특허는 CV 에서 읽은 그대로 보여 주며 여기서 고치지 않습니다. "
-            "<b>최우수 · 우수가 아닌 1저자 논문</b> 중 대표 논문을 고르면 표의 "
+            "<button type='submit'>논문 · 특허 저장</button>"
+            "<span class='muted'>논문 · 특허는 CV 에서 읽은 그대로이고, 여기서는 <b>게재상태 · 특허 상태</b>와 "
+            "<b>대표 논문</b>만 고칩니다. <b>최우수 · 우수가 아닌 1저자 게재 논문</b> 중 대표 논문을 고르면 표의 "
             "<b>1저자_대표_제출처</b> 열에 들어갑니다.</span></form>"
-            if 수정가능 and 논문보기 else "")
+            if 수정가능 and (논문보기 or rec.특허) else "")
         실적카드 = (
             "<div class='card' id='실적'><h2>연구 실적 <span class='muted'>"
             f"저널 {센것['저널_수']}편(주저자 {센것['저널_주저자_수']}) · "
@@ -1624,6 +1635,21 @@ def post_candidate_rep_papers(self, me, path):
     rec = store.get(cid)
     if rec is None:
         return self._redirect("/")
+    # 1) 게재상태 · 특허 상태. 화면을 연 뒤 그사이 바뀐 줄은 건드리지 않는다.
+    def 바꿀것(앞: str) -> dict[int, tuple[str, str]]:
+        나온것 = {}
+        for 키, 값들 in data.items():
+            if 키.startswith(앞) and 키[len(앞):].isdigit():
+                나온것[int(키[len(앞):])] = (값들[0], (data.get("이전" + 키) or [""])[0])
+        return 나온것
+    try:
+        상태바뀜, 충돌 = edit.실적상태_바꾸기(rec, 바꿀것("게재_"), 바꿀것("특허상태_"))
+    except ValidationError as exc:
+        return self._redirect(f"{뒤로}&err={urllib.parse.quote(str(exc))}#실적")
+    for 말 in 상태바뀜:
+        audit.record(me.아이디, "지원자", cid, 항목="논문 · 특허 상태", 새값=말)
+
+    # 2) 대표 논문
     고른 = set()
     for x in data.get("대표") or []:
         try:
@@ -1636,12 +1662,17 @@ def post_candidate_rep_papers(self, me, path):
         if 고를수있음:
             p_.대표 = i in 고른
     후 = [i for i, p_ in enumerate(rec.논문, start=1) if p_.대표]
-    if 전 == 후:
-        return self._redirect(f"{뒤로}&msg={urllib.parse.quote('바뀐 내용이 없습니다.')}#실적")
+    충돌말 = (f" 그사이 다른 사람이 바꾼 {len(충돌)}줄은 저장하지 않았습니다 — 다시 확인하세요."
+            if 충돌 else "")
+    if 전 == 후 and not 상태바뀜:
+        return self._redirect(f"{뒤로}&msg={urllib.parse.quote('바뀐 내용이 없습니다.' + 충돌말)}#실적")
     store.save(rec)
-    이름들 = lambda 번호들: ", ".join(rec.논문[i - 1].제출처 for i in 번호들) or "(없음)"
-    audit.record(me.아이디, "지원자", cid, 항목="대표 논문", 이전값=이름들(전), 새값=이름들(후))
-    return self._redirect(f"{뒤로}&msg={urllib.parse.quote(f'대표 논문 {len(후)}편으로 저장했습니다.')}#실적")
+    if 전 != 후:
+        이름들 = lambda 번호들: ", ".join(rec.논문[i - 1].제출처 for i in 번호들) or "(없음)"
+        audit.record(me.아이디, "지원자", cid, 항목="대표 논문", 이전값=이름들(전), 새값=이름들(후))
+    말 = " · ".join(x for x in (f"상태 {len(상태바뀜)}건 고침" if 상태바뀜 else "",
+                              f"대표 논문 {len(후)}편" if 전 != 후 else "") if x)
+    return self._redirect(f"{뒤로}&msg={urllib.parse.quote(말 + ' 저장했습니다.' + 충돌말)}#실적")
     return _없는주소(self)
 
 

@@ -139,6 +139,43 @@ def candidate_rep_papers(me: User, args: dict) -> dict:
     return {"지원자_ID": rec.지원자_ID, "대표": 후}
 
 
+def candidate_research_status(me: User, args: dict) -> dict:
+    """논문 게재상태 · 특허 상태만 고친다. 목록 없이 부르면 번호 · 지금 상태를 돌려준다."""
+    from ..edit import ValidationError, 실적상태_바꾸기
+    from ..schemas import 게재상태_ENUM, 특허상태_ENUM
+
+    rec = _지원자(args)
+
+    def 지금():
+        return {"지원자_ID": rec.지원자_ID,
+                "논문": [{"번호": i, "제목": p.제목, "제출처": p.제출처, "연도": p.연도, "게재상태": p.게재상태}
+                       for i, p in enumerate(rec.논문, start=1)],
+                "특허": [{"번호": i, "제목": t.제목, "특허번호": t.번호, "국가": t.국가, "연도": t.연도,
+                        "상태": t.상태} for i, t in enumerate(rec.특허, start=1)],
+                "고를수있는값": {"게재상태": list(게재상태_ENUM), "특허상태": list(특허상태_ENUM)}}
+
+    if args.get("논문") is None and args.get("특허") is None:
+        return 지금()
+
+    def 묶음(목록, 키: str) -> dict:
+        나온것 = {}
+        for x in 목록 or []:
+            if not isinstance(x, dict) or "번호" not in x or 키 not in x or "이전" not in x:
+                raise _오류(f"Each item needs {{번호, {키}, 이전}} (이전 = the value you read).")
+            나온것[int(x["번호"])] = (str(x[키]), str(x["이전"]))
+        return 나온것
+
+    try:
+        바뀜, 충돌 = 실적상태_바꾸기(rec, 묶음(args.get("논문"), "게재상태"), 묶음(args.get("특허"), "상태"))
+    except ValidationError as exc:
+        raise _오류(f"Rejected (nothing saved): {exc}") from None
+    if 바뀜:
+        store.save(rec)
+        for 말 in 바뀜:
+            audit.record(me.아이디, "지원자", rec.지원자_ID, 항목="논문 · 특허 상태", 새값=말, 비고="사내 코워크")
+    return {"바뀜": 바뀜, "충돌": 충돌, **지금()}
+
+
 def candidate_unpin(me: User, args: dict) -> dict:
     from ..edit import REGISTRY_FIELDS, 사전_따라가기
 
@@ -441,6 +478,12 @@ def 도구목록():
          _입력(("지원자_ID",), 지원자_ID=cid,
               번호들={"type": "array", "items": {"type": "integer"}, "description": "papers to mark 대표"}),
          "지원자_수정", candidate_rep_papers),
+        ("candidate_research_status", "Change ONLY the status of papers (게재상태: 게재|심사중) and patents "
+         "(상태: 등록|출원|불명). Without 논문/특허: list them with numbers and current status. Every item needs 이전.",
+         _입력(("지원자_ID",), 지원자_ID=cid,
+              논문={"type": "array", "items": {"type": "object"}, "description": "[{번호, 게재상태, 이전}]"},
+              특허={"type": "array", "items": {"type": "object"}, "description": "[{번호, 상태, 이전}]"}),
+         "지원자_수정", candidate_research_status),
         ("candidate_unpin", "Drop a hand-set value so the column follows the names registry again.",
          _입력(("지원자_ID", "항목"), 지원자_ID=cid, 항목=s("column, e.g. 현재_소속, 박사_학교")),
          "지원자_수정", candidate_unpin),
@@ -504,6 +547,10 @@ Audience: you, an LLM agent. Served only through `manage_guide`; humans do not s
   연월 accepts 2023.5 / 2023년 5월 / 202305 / 2023 and is normalized.
 - 대표 논문: candidate_rep_papers(지원자_ID) lists papers with 고를수있음; then send 번호들 = the full set
   you want marked (unlisted selectable papers are unmarked). 최우수/우수 papers are shown separately and cannot be 대표.
+- candidate_research_status: papers and patents are read-only CV data EXCEPT their status. 게재상태 심사중
+  (under review) papers are not counted in 저널_수 / 학회_수 / tier columns; patents count only when 등록.
+  Change a status only when the human tells you (e.g. "그 논문 게재 확정됐어", "특허 등록됐어"). List first,
+  then send [{번호, 게재상태|상태, 이전}]; items changed meanwhile come back in 충돌 and are not written.
 - candidate_unpin: a person may have typed their own value into a registry-backed column (school,
   affiliation, venue…); unpin makes it follow the names registry again.
 - attachments: 추가 needs 파일명 with an allowed extension and base64 content.
