@@ -492,6 +492,38 @@ def test_스킬_스크립트를_확인받고_PC_에서_실행한다(시스템, w
     m.assistant.delete_skill(m.assistant.skill("표만들기")["id"])
 
 
+def test_AI_가_고친_스크립트는_확인_없이_실행이어도_묻는다(시스템, web_client, tmp_path):
+    m = web_client.module
+    m.assistant.save_skill("에이전트스킬", "x", "go.py 실행", 파일={"go.py": "print('돌았다')"}, 누가="agent:코워크")
+    부름 = _부름("skill_run", 이름="에이전트스킬", 파일="go.py")
+    a, _ = _에이전트(시스템, [{"content": "", "tool_calls": [부름]}, {"content": "끝"}],
+                    auto_approve=True, outputs_dir=tmp_path)
+    t = threading.Thread(target=a.run, args=("돌려줘",))
+    t.start()
+    for _ in range(200):
+        확인 = [e for e in a.events if e["type"] == "approval"]
+        if 확인:
+            break
+        time.sleep(0.05)
+    assert 확인 and "AI 가 고친" in 확인[0]["why"]
+    a.decide(확인[0]["id"], True)
+    t.join(30)
+    assert "돌았다" in [x["content"] for x in a.messages if x["role"] == "tool"][0]
+    # 예약(고쳐도 됨)이어도 실행하지 않고 제안
+    a2, _ = _에이전트(시스템, [{"content": "", "tool_calls": [부름]}, {"content": "보고"}], outputs_dir=tmp_path)
+    c = a2.run_schedule({"id": 998, "이름": "s", "할일": "돌려", "고치기": True}, "2026-12-18 09:00")
+    assert [e["tool"] for e in c.events if e["type"] == "proposal"] == ["skill_run"]
+    m.assistant.delete_conversation("agent:데스크톱시험", c.cid)
+    # 관리자가 확인하면 평소대로
+    sid = m.assistant.skill("에이전트스킬")["id"]
+    m.assistant.set_skill_on(sid, True, 누가="admin")
+    a3, _ = _에이전트(시스템, [{"content": "", "tool_calls": [부름]}, {"content": "끝"}],
+                     auto_approve=True, outputs_dir=tmp_path)
+    a3.run("돌려줘")
+    assert not any(e["type"] == "approval" for e in a3.events)
+    m.assistant.delete_skill(sid)
+
+
 def test_스킬_실행_경로_검사와_시간_제한(tmp_path):
     from cvagent import skillrun
     묶음 = {"이름": "x", "파일": {"a.py": "import time; time.sleep(5)", "b.sh": "echo", "../c.py": "x"}}

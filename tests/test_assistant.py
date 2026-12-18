@@ -197,3 +197,67 @@ def test_설정_화면에서_팀_메모와_스킬을_관리한다(web_client):
     assert m.assistant.skill(sid) is None
     assert any(r.비고 == "스킬 지움" for r in m.audit.recent(30))
     json.dumps(m.assistant.skills(), ensure_ascii=False)
+
+
+def test_코워크가_스킬과_팀_메모를_옮기고_고친다(web_client):
+    c = web_client
+    m = c.module
+    settings.바꾸기({"agent_api": True})
+    토큰 = m.auth.create_token("코워크옮김", 만든이="admin")
+    md = ("---\nname: paper-table\ndescription: >\n  논문 목록을\n  표로 만들 때\n---\n"
+          "1. scripts/make.py 를 실행한다\n")
+    r = _도구(c, 토큰, "skill_save", 이름="paper-table", 파일={
+        "SKILL.md": md, "scripts/make.py": "print(1)", "./ref\\jcr.md": "표",
+        "form.xlsx": {"base64": "AAEC"}})
+    assert r["새로만듦"] and r["저장"]["설명"] == "논문 목록을 표로 만들 때"
+    assert (r["저장"]["참고파일"], r["저장"]["스크립트"], r["저장"]["기타파일"]) == (["ref/jcr.md"], ["scripts/make.py"], ["form.xlsx"])
+    assert "확인함" in r["알림"]
+    s = m.assistant.skill("paper-table")
+    assert s["고친이"] == "agent:코워크옮김" and s["본문"] == "1. scripts/make.py 를 실행한다"
+    assert s["파일"]["form.xlsx"] == 이진표 + "AAEC"
+
+    # 나눠 보내기(합치기) · 파일 지우기 · 본문만 고치기 · 이름 바꾸기
+    _도구(c, 토큰, "skill_save", 이름="paper-table", 파일={"scripts/util.py": "x = 1"})
+    r = _도구(c, 토큰, "skill_save", 이름="paper-table", 본문="2. 고친 절차", 지울파일=["ref/jcr.md"],
+             새이름="paper-table2")
+    assert "본문" in r["바뀐것"] and any("지움 ref/jcr.md" in x for x in r["바뀐것"])
+    s = m.assistant.skill("paper-table2")
+    assert sorted(s["파일"]) == ["form.xlsx", "scripts/make.py", "scripts/util.py"] and s["본문"] == "2. 고친 절차"
+    b = _도구(c, 토큰, "skill_bundle", 이름="paper-table2")
+    assert b["에이전트가고침"] and SKILL_읽기(b["파일"]["SKILL.md"])["설명"] == "논문 목록을 표로 만들 때"
+
+    # 틀린 것은 거절
+    for 틀림, 말 in (({"../x.md": "y"}, "상대 경로"), ({"a.exe": "y"}, "형식"), ({"b.png": "글"}, "base64"),
+                    ({"c.png": {"base64": "!!"}}, "base64")):
+        with pytest.raises(AssertionError, match=말):
+            _도구(c, 토큰, "skill_save", 이름="paper-table2", 파일=틀림)
+    with pytest.raises(AssertionError, match="설명"):
+        _도구(c, 토큰, "skill_save", 이름="설명없음", 본문="x")
+    with pytest.raises(AssertionError, match="없는 파일"):
+        _도구(c, 토큰, "skill_save", 이름="paper-table2", 지울파일=["nope.md"])
+
+    # 끄고, 꺼진 것도 보고, 팀 메모
+    _도구(c, 토큰, "skill_save", 이름="paper-table2", 켜짐=False)
+    assert "paper-table2" not in [x["이름"] for x in _도구(c, 토큰, "skills_list")["스킬"]]
+    assert [x["켜짐"] for x in _도구(c, 토큰, "skills_list", 꺼진것도=True)["스킬"] if x["이름"] == "paper-table2"] == [False]
+    _도구(c, 토큰, "team_memo_save", 글="IF 는 JCR 기준")
+    assert m.assistant.memo()["글"] == "IF 는 JCR 기준"
+    assert any("에이전트가 스킬" in (r.비고 or "") for r in m.audit.recent(50))
+
+    # 관리 화면: AI 가 고친 스크립트 표시 → 확인함
+    sid = m.assistant.skill("paper-table2")["id"]
+    assert "AI 가 고친 스크립트" in c.get("/admin/assistant")
+    c.post("/admin/assistant/skill/ok", id=str(sid))
+    assert not m.assistant.skill(sid)["고친이"].startswith("agent:")
+    assert "AI 가 고친 스크립트" not in c.get("/admin/assistant")
+
+    # 운영 설정으로 끄면 막힌다 · 지우기 도구는 없다
+    settings.바꾸기({"agent_skill_edit": False})
+    with pytest.raises(AssertionError, match="고치기 허용"):
+        _도구(c, 토큰, "skill_save", 이름="paper-table2", 본문="z")
+    with pytest.raises(AssertionError, match="고치기 허용"):
+        _도구(c, 토큰, "team_memo_save", 글="z")
+    목록 = {t["name"] for t in _mcp(c, 토큰, {"jsonrpc": "2.0", "id": 1, "method": "tools/list"})[1]["result"]["tools"]}
+    assert {"skill_save", "team_memo_save"} <= 목록 and not any("delete" in n and "skill" in n for n in 목록)
+    m.assistant.delete_skill(sid)
+    m.assistant.set_memo("")

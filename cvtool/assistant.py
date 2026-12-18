@@ -219,6 +219,46 @@ def zip_읽기(내용: bytes) -> dict:
     return {**정보, "파일": 파일, "스크립트": 스크립트, "빠짐": 빠짐}
 
 
+def 스킬파일_정리(경로: str, 값) -> tuple[str, str]:
+    """에이전트가 보낸 스킬 파일 하나를 검사해 (경로, 저장값) 으로. 값은 글 또는 {"base64": …}. 틀리면 SkillError."""
+    import base64
+    import binascii
+    경로 = str(경로 or "").replace("\\", "/").strip()
+    while 경로.startswith("./"):
+        경로 = 경로[2:]
+    parts = Path(경로).parts
+    if (not 경로 or 경로.startswith("/") or re.match(r"^[A-Za-z]:", 경로) or ".." in parts
+            or any(x.startswith(".") or x == "__pycache__" for x in parts)):
+        raise SkillError(f"스킬 폴더 안의 상대 경로만 됩니다: {경로!r}")
+    끝 = Path(경로).suffix.lower()
+    if 끝 not in _글파일 + _스크립트 + _이진파일:
+        raise SkillError(f"넣을 수 없는 파일 형식입니다: {경로} (글 · 스크립트 · 서식 파일만)")
+    if isinstance(값, dict):
+        try:
+            내용 = base64.b64decode(str(값.get("base64") or ""), validate=True)
+        except (binascii.Error, ValueError):
+            raise SkillError(f"base64 가 틀렸습니다: {경로}") from None
+        if len(내용) > _파일한도:
+            raise SkillError(f"파일이 너무 큽니다 (3MB 까지): {경로}")
+        if 끝 in _이진파일:
+            return 경로, 이진표 + base64.b64encode(내용).decode()
+        return 경로, 내용.decode("utf-8", "replace")
+    if 끝 in _이진파일 and 끝 != ".svg":
+        raise SkillError(f"{경로} 는 이진 파일이라 {{\"base64\": …}} 로 보내야 합니다.")
+    글 = str(값 if 값 is not None else "")
+    if len(글.encode("utf-8")) > _파일한도:
+        raise SkillError(f"파일이 너무 큽니다 (3MB 까지): {경로}")
+    return 경로, 글
+
+
+def 스킬크기(파일: dict) -> int:
+    return sum(len(v) for v in 파일.values())
+
+
+#: 스킬 파일 전체 크기 상한 (글자 수 — 이진은 base64 로)
+스킬전체한도 = _전체한도 * 4 // 3
+
+
 def 파일종류(경로: str, 값: str) -> str:
     """스킬 파일 하나가 «참고» · «스크립트» · «이진» 중 무엇인가."""
     if str(값).startswith(이진표):

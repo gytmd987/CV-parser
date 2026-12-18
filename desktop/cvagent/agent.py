@@ -631,21 +631,21 @@ class Agent:
         return 줄임
 
     # -- 도구 실행 --------------------------------------------------------------------------
-    def _확인받기(self, 이름: str, 인자: dict) -> tuple[bool, str]:
-        """(실행해도 되나, 안 되면 모델에게 줄 말)."""
+    def _확인받기(self, 이름: str, 인자: dict, 꼭묻기: str = "") -> tuple[bool, str]:
+        """(실행해도 되나, 안 되면 모델에게 줄 말). 꼭묻기: 설정과 상관없이 사람에게 묻는 까닭."""
         c = self.활성 or self.지금
-        if c.예약실행 and c.예약고치기 and not c.웹읽음:
+        if c.예약실행 and c.예약고치기 and not c.웹읽음 and not 꼭묻기:
             return True, ""
         if c.예약실행:
             c.제안.append({"tool": 이름, "args": 인자})
             self.emit("proposal", tool=이름, args=인자)
-            왜 = "웹 페이지를 읽은 뒤라" if c.예약고치기 else "예약 실행 중이라"
+            왜 = (f"{꼭묻기} —" if 꼭묻기 else "웹 페이지를 읽은 뒤라" if c.예약고치기 else "예약 실행 중이라")
             return False, (f"{왜} 실행하지 않고 «제안» 으로 남겼습니다. 보고 끝의 제안 목록에 "
                            "무엇을 · 왜 바꾸려 했는지 적으세요.")
-        if self.auto_approve and not c.웹읽음:
+        if self.auto_approve and not c.웹읽음 and not 꼭묻기:
             return True, ""
-        e = self.emit("approval", tool=이름, args=인자, state="waiting",
-                      **({"why": "웹 페이지를 읽은 대화라 확인합니다"} if self.auto_approve else {}))
+        왜 = 꼭묻기 or ("웹 페이지를 읽은 대화라 확인합니다" if self.auto_approve else "")
+        e = self.emit("approval", tool=이름, args=인자, state="waiting", **({"why": 왜} if 왜 else {}))
         대기 = {"이벤트": threading.Event(), "결정": False}
         self._확인[e["id"]] = 대기
         while not 대기["이벤트"].wait(0.5):
@@ -797,7 +797,9 @@ class Agent:
             # 확인을 묻기 전에 — 없는 스크립트면 바로 알려 준다
             후보 = [n for n in 묶음.get("파일") or {} if n.lower().endswith(skillrun.실행되는끝)]
             return f"오류: 스킬에 «{스크립트}» 가 없습니다. 실행할 수 있는 것: {', '.join(sorted(후보)) or '없음'}"
-        ok, 거절말 = self._확인받기("skill_run", 인자)
+        꼭묻기 = ("관리자가 아직 확인하지 않은, AI 가 고친 스킬의 스크립트라 확인합니다"
+                if 묶음.get("에이전트가고침") else "")
+        ok, 거절말 = self._확인받기("skill_run", 인자, 꼭묻기)
         if not ok:
             return 거절말
         self.emit("status", text=f"스크립트 실행 중… ({스크립트})")

@@ -167,6 +167,7 @@ POST_정책 = {
     "/admin/assistant/skill": 거부,
     "/admin/assistant/upload": 거부,
     "/admin/assistant/skill/toggle": 거부,
+    "/admin/assistant/skill/ok": 거부,
     "/admin/assistant/skill/delete": 거부,
     "/admin/agent/token/toggle": 거부,
     "/admin/agent/token/delete": 거부,

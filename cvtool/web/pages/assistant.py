@@ -17,6 +17,7 @@ from ...auth import User
 from ..layout import _page, _알림, _없는주소
 from ..multipart import parse_multipart
 from ..router import 라우트
+from ..agent_assistant import 에이전트가고침
 from ..state import assistant, audit
 
 _뒤 = "/admin/assistant"
@@ -56,15 +57,26 @@ def _page_html(me: User, msg: str, err: str, 볼것: dict | None, 고칠것: dic
     e = html.escape
     메모 = assistant.memo()
     스킬들 = assistant.skills()
+    def _확인필요(s) -> bool:
+        return 에이전트가고침(s) and any(파일종류(n, t) == "스크립트" for n, t in s["파일"].items())
+
+    def _확인단추(s) -> str:
+        if not _확인필요(s):
+            return ""
+        return ("<form method='post' action='/admin/assistant/skill/ok' style='display:inline'"
+                " onsubmit=\"return confirm('스크립트 내용을 읽어 봤나요? 확인하면 PC 에서 실행할 때 평소처럼 동작합니다.')\">"
+                f"<input type='hidden' name='id' value='{s['id']}'><button class='sec'>스크립트 확인함</button></form> ")
+
     줄 = "".join(
         f"<tr><td class='ctl'><a href='{_뒤}?id={s['id']}'><b>{e(s['이름'])}</b></a>"
-        f"<br><span class='muted'>{e(s['설명'][:200])}</span></td>"
+        + (" <span class='pill p-검토필요'>AI 가 고친 스크립트 — 확인 전</span>" if _확인필요(s) else "")
+        + f"<br><span class='muted'>{e(s['설명'][:200])}</span></td>"
         f"<td class='ctl'>{len(s['파일'])}</td>"
         f"<td class='ctl'>{e(s['고친때'])}<br><span class='muted'>{e(s['고친이'])}</span></td>"
         f"<td class='ctl'>{'<span class=\"pill p-완료\">켜짐</span>' if s['켜짐'] else '<span class=\"pill p-실패\">꺼짐</span>'}</td>"
         "<td class='ctl'><form method='post' action='/admin/assistant/skill/toggle' style='display:inline'>"
         f"<input type='hidden' name='id' value='{s['id']}'><button class='sec'>{'끄기' if s['켜짐'] else '켜기'}</button></form> "
-        f"<a class='btn sec' href='{_뒤}?edit={s['id']}'>고치기</a> "
+        + _확인단추(s) + f"<a class='btn sec' href='{_뒤}?edit={s['id']}'>고치기</a> "
         "<form method='post' action='/admin/assistant/skill/delete' style='display:inline'"
         " onsubmit=\"return confirm('이 스킬을 지웁니다.')\">"
         f"<input type='hidden' name='id' value='{s['id']}'><button class='danger'>삭제</button></form></td></tr>"
@@ -82,6 +94,10 @@ def _page_html(me: User, msg: str, err: str, 볼것: dict | None, 고칠것: dic
         파일들 = "".join(한파일(n, t) for n, t in sorted(볼것["파일"].items()))
         보기 = (f"<div class='card'><h2>스킬 «{e(볼것['이름'])}»</h2><p>{e(볼것['설명'])}</p>"
               + (f"<p class='muted'>{e(볼것['출처'])}</p>" if 볼것["출처"] else "")
+              + (f"<p class='muted'>마지막 고침: {e(볼것['고친때'])} · {e(볼것['고친이'])}</p>" if 볼것["고친때"] else "")
+              + (f"<p><b>에이전트가 고친 스크립트가 있습니다.</b> 아래 스크립트 내용을 읽어 보고 {_확인단추(볼것)}"
+                 "를 누르세요. 그 전까지는 PC 에서 실행할 때마다 사용자에게 묻습니다 («확인 없이 실행» · 예약이어도).</p>"
+                 if _확인필요(볼것) else "")
               + f"<pre style='white-space:pre-wrap'>{e(볼것['본문'])}</pre>"
               + (f"<h3 style='font-size:15px'>참고 파일</h3>{파일들}" if 파일들 else "")
               + f"<p><a href='{_뒤}'>닫기</a></p></div>")
@@ -108,6 +124,8 @@ def _page_html(me: User, msg: str, err: str, 볼것: dict | None, 고칠것: dic
         "같은 이름이 있으면 새것으로 바꿉니다. 폴더 안의 참고 문서 · <b>파이썬 스크립트</b> · 서식 파일(.xlsx · .docx · "
         "그림 …)도 같이 저장합니다. 스크립트는 서버가 아니라 <b>각자 PC 의 CV 에이전트가 실행</b>합니다 (실행 전에 "
         "확인을 받습니다. 스크립트가 쓰는 패키지는 그 PC 의 파이썬에 깔려 있어야 합니다).</p>"
+        "<p class='muted'>사내 코워크에게 «이 스킬들 시스템으로 옮겨 줘» 처럼 시켜도 됩니다 (MCP <code>skill_save</code> · "
+        "<code>team_memo_save</code>, 운영 설정 «팀 스킬 · 팀 메모 고치기 허용» 이 켜져 있을 때). 지우기는 여기서만 합니다.</p>"
         "<form method='post' action='/admin/assistant/upload' enctype='multipart/form-data' class='mergebar'>"
         "<input type='file' name='파일' accept='.md,.zip,.txt' required> <button>올리기</button></form>"
         "<h3 style='font-size:15px;margin-top:18px'>직접 쓰기</h3>" + _스킬폼(None) + "</div>")
@@ -203,6 +221,17 @@ def post_admin_assistant_skill_toggle(self, me, path):
     assistant.set_skill_on(s["id"], not s["켜짐"], 누가=me.아이디)
     audit.record(me.아이디, "AI 도우미", s["이름"], 항목="스킬", 비고="스킬 " + ("끔" if s["켜짐"] else "켬"))
     return _가기(self, msg=f"스킬 «{s['이름']}» 을 {'껐' if s['켜짐'] else '켰'}습니다.")
+    return _없는주소(self)
+
+
+@라우트("POST", '/admin/assistant/skill/ok', 권한='에이전트_관리')
+def post_admin_assistant_skill_ok(self, me, path):
+    s = assistant.skill(_sid(self))
+    if not s:
+        return _가기(self, err="없는 스킬입니다.")
+    assistant.set_skill_on(s["id"], s["켜짐"], 누가=me.아이디)      # 마지막 고친이를 관리자로
+    audit.record(me.아이디, "AI 도우미", s["이름"], 항목="스킬", 비고=f"에이전트({s['고친이']})가 고친 스크립트 확인함")
+    return _가기(self, msg=f"스킬 «{s['이름']}» 의 스크립트를 확인했습니다.")
     return _없는주소(self)
 
 
