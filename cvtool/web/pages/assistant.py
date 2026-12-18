@@ -2,7 +2,8 @@
 
 - 팀 메모: 늘 지킬 규칙. 모든 대화의 지시문에 들어간다.
 - 스킬: 업무 절차서. Claude/코워크 스킬(SKILL.md 또는 그 폴더 zip)을 그대로 올리거나 여기서 쓴다.
-  AI 는 목록(이름 · 설명)만 알고 있다가 일이 설명에 맞으면 본문을 읽는다. 스크립트는 실행하지 않는다.
+  AI 는 목록(이름 · 설명)만 알고 있다가 일이 설명에 맞으면 본문을 읽는다. 폴더의 스크립트 · 서식 파일도
+  저장한다 — 서버는 실행하지 않고, 각자 PC 의 CV 에이전트가 (확인을 받고) 실행한다.
 """
 
 from __future__ import annotations
@@ -11,7 +12,7 @@ import html
 import urllib.parse
 from pathlib import Path
 
-from ...assistant import SKILL_읽기, SkillError, zip_읽기
+from ...assistant import SKILL_읽기, SkillError, zip_읽기, 이진표, 파일종류
 from ...auth import User
 from ..layout import _page, _알림, _없는주소
 from ..multipart import parse_multipart
@@ -70,9 +71,15 @@ def _page_html(me: User, msg: str, err: str, 볼것: dict | None, 고칠것: dic
         for s in 스킬들) or "<tr><td colspan='5' class='muted'>아직 스킬이 없습니다.</td></tr>"
     보기 = ""
     if 볼것:
-        파일들 = "".join(f"<details><summary><code>{e(n)}</code> <span class='muted'>({len(t):,}자)</span></summary>"
-                       f"<pre style='white-space:pre-wrap'>{e(t)}</pre></details>"
-                       for n, t in sorted(볼것["파일"].items()))
+        def 한파일(n, t):
+            종류 = 파일종류(n, t)
+            if 종류 == "이진":
+                return (f"<div><code>{e(n)}</code> <span class='muted'>(이진 파일 약 "
+                        f"{(len(t) - len(이진표)) * 3 // 4:,}바이트)</span></div>")
+            딱지 = " <span class='pill p-완료'>스크립트</span>" if 종류 == "스크립트" else ""
+            return (f"<details><summary><code>{e(n)}</code>{딱지} <span class='muted'>({len(t):,}자)</span></summary>"
+                    f"<pre style='white-space:pre-wrap'>{e(t)}</pre></details>")
+        파일들 = "".join(한파일(n, t) for n, t in sorted(볼것["파일"].items()))
         보기 = (f"<div class='card'><h2>스킬 «{e(볼것['이름'])}»</h2><p>{e(볼것['설명'])}</p>"
               + (f"<p class='muted'>{e(볼것['출처'])}</p>" if 볼것["출처"] else "")
               + f"<pre style='white-space:pre-wrap'>{e(볼것['본문'])}</pre>"
@@ -97,9 +104,10 @@ def _page_html(me: User, msg: str, err: str, 볼것: dict | None, 고칠것: dic
         "<th style='width:70px'>상태</th><th style='width:230px'></th></tr>" + 줄 + "</table>"
         "<h3 style='font-size:15px;margin-top:18px'>스킬 파일 올리기</h3>"
         "<p class='muted'>코워크 · Claude 에서 쓰던 <code>SKILL.md</code>, 또는 스킬 폴더를 통째로 묶은 <code>.zip</code>. "
-        "이름 · 설명은 SKILL.md 맨 위의 <code>name</code> · <code>description</code> 에서 읽습니다. 같은 이름이 있으면 "
-        "새것으로 바꿉니다. 폴더 안의 글 파일(.md · .txt · .json · .csv …)은 참고 파일로 넣고, "
-        "<b>스크립트(.py · .sh · .js …)는 실행하지 않습니다</b> — 이름만 남깁니다.</p>"
+        "이름 · 설명은 SKILL.md 맨 위의 <code>name</code> · <code>description</code> 에서 읽습니다 (여러 줄 설명도 됩니다). "
+        "같은 이름이 있으면 새것으로 바꿉니다. 폴더 안의 참고 문서 · <b>파이썬 스크립트</b> · 서식 파일(.xlsx · .docx · "
+        "그림 …)도 같이 저장합니다. 스크립트는 서버가 아니라 <b>각자 PC 의 CV 에이전트가 실행</b>합니다 (실행 전에 "
+        "확인을 받습니다. 스크립트가 쓰는 패키지는 그 PC 의 파이썬에 깔려 있어야 합니다).</p>"
         "<form method='post' action='/admin/assistant/upload' enctype='multipart/form-data' class='mergebar'>"
         "<input type='file' name='파일' accept='.md,.zip,.txt' required> <button>올리기</button></form>"
         "<h3 style='font-size:15px;margin-top:18px'>직접 쓰기</h3>" + _스킬폼(None) + "</div>")
@@ -161,8 +169,10 @@ def post_admin_assistant_upload(self, me, path):
         if Path(f.filename).suffix.lower() == ".zip":
             정보 = zip_읽기(f.content)
             출처 = f"zip: {Path(f.filename).name}"
-            if 정보["실행안함"]:
-                출처 += " · 실행 안 하는 스크립트: " + ", ".join(정보["실행안함"][:20])
+            if 정보["스크립트"]:
+                출처 += " · 스크립트: " + ", ".join(정보["스크립트"][:20])
+            if 정보["빠짐"]:
+                출처 += " · 넣지 않은 파일(형식 · 크기): " + ", ".join(정보["빠짐"][:20])
         else:
             정보 = SKILL_읽기(f.content.decode("utf-8", "replace"))
             출처 = f"파일: {Path(f.filename).name}"
@@ -174,7 +184,9 @@ def post_admin_assistant_upload(self, me, path):
         s = _저장(me, 정보, sid=겹침["id"] if 겹침 else None, 출처=출처)
     except SkillError as exc:
         return _가기(self, err=str(exc))
-    return _가기(self, msg=f"스킬 «{s['이름']}» 을 {'바꿨' if 겹침 else '넣었'}습니다 (참고 파일 {len(s['파일'])}개).")
+    스크립트 = sum(1 for n, t in s["파일"].items() if 파일종류(n, t) == "스크립트")
+    return _가기(self, msg=f"스킬 «{s['이름']}» 을 {'바꿨' if 겹침 else '넣었'}습니다 (파일 {len(s['파일'])}개"
+                         + (f" · 스크립트 {스크립트}개" if 스크립트 else "") + ").")
     return _없는주소(self)
 
 

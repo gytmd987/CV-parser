@@ -11,7 +11,9 @@
 안전장치
   - 시스템을 **고치는** 도구는 사람이 «실행» 을 눌러야 돈다 (설정으로 끌 수 있다). 단, 웹 페이지를 읽은
     대화에서는 «확인 없이 실행» 이 켜져 있어도 묻는다 — 페이지 글이 AI 를 꾀는 것을 막는다.
-  - 예약 실행(사람이 없을 때)에서는 고치는 도구를 실행하지 않고 «제안» 으로 남긴다.
+  - 팀 스킬에 딸린 파이썬 스크립트는 skill_run 으로 이 PC 에서 돌린다 — 고치는 도구와 같이 확인을 받는다.
+  - 예약 실행(사람이 없을 때)은 예약의 «고쳐도 됨» 이 켜져 있으면 고치는 도구 · 스크립트를 그대로 실행하고
+    (웹 페이지를 읽은 뒤에는 제안으로만), 꺼져 있으면 «제안» 으로만 남긴다.
   - 웹으로 나가는 글(검색어 · 주소 · 입력칸에 쓰는 글)은 먼저 시스템의 privacy_check 로 본다.
   - 페이지 안에서 결제 · 가입 · 로그인 · 삭제 · 게시 · 전송 · 다운로드 같은 단추는 누르지 않고,
     비밀번호 칸 · 로그인 양식에는 쓰지 않는다. 한 번의 요청에서 브라우저를 쓰는 횟수도 정해 둔다.
@@ -27,6 +29,7 @@ import time
 
 import httpx
 
+from . import skillrun
 from .browser import CaptchaError
 
 #: 인자에 따라 «보기만» 하는 시스템 도구 — 이 조건이면 확인 없이 부른다
@@ -197,6 +200,8 @@ class 대화:
         self.웹읽음 = False
         self.웹횟수 = 0
         self.제안: list[dict] = []
+        #: 예약 실행에서 시스템을 고쳐도 되나 (예약의 «고쳐도 됨»)
+        self.예약고치기 = False
 
 
 BROWSER_TOOLS = [
@@ -243,6 +248,23 @@ BROWSER_TOOLS = [
         "parameters": {"type": "object", "additionalProperties": False, "properties": {}}}},
 ]
 웹도구 = {t["function"]["name"] for t in BROWSER_TOOLS}
+
+SKILL_RUN_TOOL = {"type": "function", "function": {
+    "name": "skill_run",
+    "description": "Run a Python script that belongs to a team skill (listed in skill_get's 스크립트) on the "
+                   "user's PC, inside a fresh copy of the skill folder (cwd = skill folder, so relative paths in "
+                   "the skill work). Use it when the skill's instructions say to run a script. Pass input data "
+                   "as files ({relative path: text}) or stdin; files the script creates are saved on the user's "
+                   "PC and returned (text files with their contents). Needs the user's approval like changes.",
+    "parameters": {"type": "object", "required": ["이름", "파일"], "additionalProperties": False, "properties": {
+        "이름": {"type": "string", "description": "skill name"},
+        "파일": {"type": "string", "description": "script path inside the skill, e.g. scripts/make_table.py"},
+        "args": {"type": "array", "items": {"type": "string"}, "description": "command-line arguments"},
+        "stdin": {"type": "string", "description": "text given on standard input"},
+        "files": {"type": "object", "additionalProperties": {"type": "string"},
+                  "description": "input files to write into the skill folder first, {relative path: text}"}}}}}
+#: 모델에게 보이지 않는 시스템 도구 (skill_run 이 대신 쓴다)
+숨긴도구 = frozenset({"skill_bundle"})
 
 SYSTEM_PROMPT = """너는 «CV 에이전트» — 지원자 관리 시스템 안의 «AI 도우미» 다. 연구직 채용 담당자를 돕는다.
 오늘 날짜는 {today} 이다. 네가 학습한 시점보다 시간이 많이 흘렀다 — «올해» 는 {year} 년이다.
@@ -298,7 +320,13 @@ SYSTEM_PROMPT = """너는 «CV 에이전트» — 지원자 관리 시스템 안
 - 도구가 오류를 내면 메시지를 읽고 고쳐서 다시 부르되, 같은 실패를 세 번 넘게 되풀이하지 않는다.
 - 메일 발송은 할 수 없다. 템플릿만 준비한다.
 - 사용자가 «매주 · 매일 · 몇 시에 ~해줘» 처럼 정해진 때에 할 일을 시키면 schedule_save 로 예약을 만든다
-  (할일 은 그때 받을 지시문으로 적는다). 예약은 이 PC 의 CV 에이전트가 켜져 있을 때 실행된다.
+  (할일 은 그때 받을 지시문으로 적는다). 예약은 이 PC 의 CV 에이전트가 켜져 있을 때 실행된다. 있는 예약을
+  바꾸라면 schedule_list 로 id 를 찾아 schedule_save(id=…) 로 고친다. 예약 실행 중 시스템을 고치지 말고 제안만
+  남기라고 하면 고치기=false 로 둔다.
+- 팀 스킬에 스크립트가 있고 절차가 그것을 실행하라고 하면 skill_run 으로 실행한다 (사용자 PC 에서 돈다).
+  필요한 자료는 시스템 도구로 읽어 files · stdin · args 로 넘기고, 결과(출력 · 만든 파일)를 읽어 이어 한다.
+  스크립트가 오류를 내면 표준오류를 읽고 인자 · 입력을 고쳐 다시 부른다 (같은 실패를 세 번 넘게 되풀이하지 않는다).
+  패키지가 없다는 오류(ModuleNotFoundError)면 사용자에게 그 PC 에 `pip install 패키지` 가 필요하다고 알린다.
 
 [시스템 설명서]
 {instructions}
@@ -319,6 +347,13 @@ SYSTEM_PROMPT = """너는 «CV 에이전트» — 지원자 관리 시스템 안
 [예약 실행] 지금은 사용자가 자리에 없을 때 도는 예약 작업 «{name}» 이다. 사용자는 나중에 결과를 읽는다.
 - 시스템을 고치는 도구는 실행되지 않고 «제안» 으로만 남는다. 찾고 · 확인하고 · 정리해서 보고를 남긴다.
 - 고쳐야 할 것이 있으면 보고 끝에 «제안» 목록으로 정리한다 (무엇을 · 왜 · 근거)."""
+
+예약_고치기_지시문 = """
+
+[예약 실행] 지금은 사용자가 자리에 없을 때 도는 예약 작업 «{name}» 이다. 사용자는 나중에 결과를 읽는다.
+- 이 예약은 시스템을 고쳐도 된다 — 시킨 일이면 확인 없이 고치고 스킬 스크립트도 실행된다. 다만 웹 페이지를 읽은
+  뒤의 변경은 실행되지 않고 «제안» 으로만 남는다 (웹에서 찾은 값을 넣는 일은 사용자가 확인한다).
+- 시킨 일 밖의 것은 고치지 않는다. 끝에 무엇을 바꿨는지(전 → 후) · 무엇을 제안으로 남겼는지 정리한다."""
 
 #: 모델에게 돌려줄 도구 결과 글자 수 상한
 RESULT_LIMIT = 12000
@@ -406,8 +441,8 @@ class Agent:
         시스템 = [{"type": "function", "function": {
             "name": t["name"], "description": t.get("description", ""),
             "parameters": t.get("inputSchema") or {"type": "object", "properties": {}}}}
-            for t in self.mcp.tools]
-        return 시스템 + BROWSER_TOOLS
+            for t in self.mcp.tools if t["name"] not in 숨긴도구]
+        return 시스템 + ([SKILL_RUN_TOOL] if self._있는도구("skill_bundle") else []) + BROWSER_TOOLS
 
     def _있는도구(self, 이름: str) -> bool:
         return any(t["name"] == 이름 for t in self.mcp.tools)
@@ -427,7 +462,7 @@ class Agent:
                 if 스킬:
                     글 += 스킬_지시문.format(skills="\n".join(f"- {x['이름']}: {x['설명']}" for x in 스킬[:80]))
         if c.예약실행:
-            글 += 예약_지시문.format(name=c.제목)
+            글 += (예약_고치기_지시문 if c.예약고치기 else 예약_지시문).format(name=c.제목)
         return 글
 
     def reset(self) -> None:
@@ -599,10 +634,13 @@ class Agent:
     def _확인받기(self, 이름: str, 인자: dict) -> tuple[bool, str]:
         """(실행해도 되나, 안 되면 모델에게 줄 말)."""
         c = self.활성 or self.지금
+        if c.예약실행 and c.예약고치기 and not c.웹읽음:
+            return True, ""
         if c.예약실행:
             c.제안.append({"tool": 이름, "args": 인자})
             self.emit("proposal", tool=이름, args=인자)
-            return False, ("예약 실행 중이라 실행하지 않고 «제안» 으로 남겼습니다. 보고 끝의 제안 목록에 "
+            왜 = "웹 페이지를 읽은 뒤라" if c.예약고치기 else "예약 실행 중이라"
+            return False, (f"{왜} 실행하지 않고 «제안» 으로 남겼습니다. 보고 끝의 제안 목록에 "
                            "무엇을 · 왜 바꾸려 했는지 적으세요.")
         if self.auto_approve and not c.웹읽음:
             return True, ""
@@ -748,9 +786,38 @@ class Agent:
         c.본주소.update(_주소열쇠(u) for u in _주소.findall(글 or ""))
         c.본도메인 |= 도메인들(글 or "")
 
+    def _스킬실행(self, 인자: dict) -> str:
+        if not self._있는도구("skill_bundle"):
+            return "오류: 이 시스템은 스킬 스크립트를 내려 주지 않습니다 (시스템을 최신으로 올려야 합니다)."
+        ok, 글, 묶음 = self.mcp.call("skill_bundle", {"이름": 인자.get("이름")})
+        if not ok or not isinstance(묶음, dict):
+            return f"오류: {글}"
+        스크립트 = str(인자.get("파일") or "").replace("\\", "/").strip()
+        if 스크립트 not in (묶음.get("파일") or {}):
+            # 확인을 묻기 전에 — 없는 스크립트면 바로 알려 준다
+            후보 = [n for n in 묶음.get("파일") or {} if n.lower().endswith(skillrun.실행되는끝)]
+            return f"오류: 스킬에 «{스크립트}» 가 없습니다. 실행할 수 있는 것: {', '.join(sorted(후보)) or '없음'}"
+        ok, 거절말 = self._확인받기("skill_run", 인자)
+        if not ok:
+            return 거절말
+        self.emit("status", text=f"스크립트 실행 중… ({스크립트})")
+        try:
+            r = skillrun.실행(묶음, 스크립트, 인자.get("args"), 인자.get("stdin"), 인자.get("files"),
+                            출력폴더=self.cfg.outputs_dir, python=self.cfg.skill_python,
+                            제한시간=self.cfg.script_timeout)
+        except skillrun.SkillRunError as exc:
+            return f"오류: {exc}"
+        if r["결과파일"]:
+            self.emit("files", folder=r["폴더"], files=[f["저장"] for f in r["결과파일"]])
+        return skillrun.글로(r)
+
     def _도구(self, 이름: str, 인자: dict) -> str:
         if 이름 in 웹도구:
             return self._웹(이름, 인자)
+        if 이름 == "skill_run":
+            return self._스킬실행(인자)
+        if 이름 in 숨긴도구:
+            return f"오류: {이름} 은 쓸 수 없는 도구입니다."
         결과 = self._시스템도구(이름, 인자)
         self._믿는글(결과)          # 스킬에 적어 둔 사이트 · 지원자 홈페이지 등
         return 결과
@@ -835,8 +902,12 @@ class Agent:
             self.running, self.running_what = False, ""
 
     def run_schedule(self, 예약: dict, 때: str) -> 대화:
-        """예약 하나를 새 대화에서 실행한다 (고치는 도구는 제안으로만). 결과는 «안 읽음» 으로 저장된다."""
+        """예약 하나를 새 대화에서 실행한다. 결과는 «안 읽음» 으로 저장된다.
+
+        예약의 «고치기» 가 켜져 있으면 고치는 도구 · 스크립트를 확인 없이 실행하고 (웹 페이지를 읽은 뒤에는 제안),
+        꺼져 있으면 제안으로만 남긴다."""
         c = 대화(제목=f"예약 · {예약['이름']} · {때}", 예약_id=예약["id"], 예약실행=True)
+        c.예약고치기 = bool(예약.get("고치기", True))
         self.running_what = f"예약 · {예약['이름']}"
         self.run(f"[예약 작업 «{예약['이름']}» · {때}]\n{예약['할일']}", 대화=c)
         return c

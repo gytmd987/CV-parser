@@ -1,8 +1,9 @@
 """AI 도우미(사용자 PC 의 CV 에이전트 · 사내 코워크)가 함께 쓰는 것들 — 서버에 둔다.
 
-    스킬      업무 절차서. 이름 · 한 줄 설명 · 본문(+ 참고 파일). AI 는 평소 목록만 알고 있다가 필요할 때
+    스킬      업무 절차서. 이름 · 설명 · 본문(+ 참고 파일 · 스크립트). AI 는 평소 목록만 알고 있다가 필요할 때
               본문을 읽는다. Claude/코워크 스킬(SKILL.md, 또는 그 폴더를 묶은 zip)을 그대로 올릴 수 있다.
-              스킬 안의 실행 스크립트는 **실행하지 않는다** — 글로 된 절차와 참고 문서만 쓴다.
+              스킬 폴더의 파이썬 스크립트 · 서식 파일도 같이 저장한다. **서버는 실행하지 않는다** — 스크립트는
+              스킬을 쓰는 쪽(사용자 PC 의 CV 에이전트, 코워크의 자기 환경)이 받아서 실행한다.
     팀 메모   늘 지킬 팀 규칙 (예: «IF 는 JCR 기준»). 모든 대화의 지시문에 들어간다.
     대화      CV 에이전트의 대화 기록. 토큰(사람)마다 따로. 지원자 정보가 섞이므로 PC 가 아니라 여기 둔다.
     예약      «매주 월요일 9시에 검토 필요 정리» 같은 정해진 일. 실행은 CV 에이전트가 켜져 있을 때 한다.
@@ -58,15 +59,23 @@ CREATE TABLE IF NOT EXISTS schedules (
     주기_json  TEXT NOT NULL,
     켜짐       INTEGER DEFAULT 1,
     마지막실행   TEXT DEFAULT '',
-    만든때      TEXT DEFAULT ''
+    만든때      TEXT DEFAULT '',
+    고치기      INTEGER DEFAULT 1
 );
 """
 
-#: 스킬 참고 파일로 받는 글 형식 · 크기
-_글파일 = (".md", ".txt", ".json", ".csv", ".yaml", ".yml", ".html", ".xml", ".tsv")
-_파일한도, _전체한도 = 200_000, 1_000_000
-#: 실행 스크립트 — 받기는 하되 «실행 안 함» 으로 이름만 남긴다
-_스크립트 = (".py", ".sh", ".js", ".ts", ".ps1", ".bat", ".rb", ".pl")
+#: 스킬 참고 파일로 받는 글 형식
+_글파일 = (".md", ".txt", ".json", ".csv", ".yaml", ".yml", ".html", ".xml", ".tsv", ".ini", ".toml", ".cfg",
+          ".sql", ".jinja", ".j2", ".tmpl", ".css")
+#: 스크립트 — 글로 저장한다. 파이썬(.py)은 CV 에이전트가 사용자 PC 에서 실행할 수 있다
+_스크립트 = (".py", ".sh", ".js", ".ts", ".ps1", ".bat", ".rb", ".pl", ".r")
+실행되는스크립트 = (".py",)
+#: 스크립트가 쓰는 서식 · 그림 파일 — base64 로 저장한다
+_이진파일 = (".xlsx", ".xlsm", ".xls", ".docx", ".pptx", ".pdf", ".png", ".jpg", ".jpeg", ".gif", ".svg",
+           ".ttf", ".otf", ".woff", ".woff2", ".hwp", ".hwpx", ".pkl", ".parquet", ".db", ".sqlite")
+_파일한도, _전체한도 = 3_000_000, 10_000_000
+#: 저장한 이진 파일 값 앞에 붙이는 표 (글 파일과 구별)
+이진표 = "\x00base64:"
 #: 한 사람이 남기는 대화 수 (오래된 것부터 지운다)
 대화한도 = 200
 #: 대화 하나에 담는 크기 (JSON 글자 수)
@@ -82,57 +91,139 @@ def _지금() -> str:
     return now_kst().strftime("%Y-%m-%d %H:%M:%S")
 
 
+def _따옴표풀기(v: str) -> str:
+    v = v.strip()
+    if len(v) >= 2 and v[0] == v[-1] == '"':
+        return (v[1:-1].replace('\\"', '"').replace("\\n", "\n").replace("\\t", "\t")
+                .replace("\\\\", "\\"))
+    if len(v) >= 2 and v[0] == v[-1] == "'":
+        return v[1:-1].replace("''", "'")
+    return v
+
+
+def 머리말_읽기(머리: str) -> dict[str, str]:
+    """SKILL.md 맨 위 YAML 의 최상위 `키: 값` 들. 표준 라이브러리만 쓰는 작은 해석기.
+
+    다루는 모양:
+        description: 한 줄
+        description: >            (접기 — 줄을 띄어쓰기로 잇고, 빈 줄은 줄바꿈)
+          여러 줄 …
+        description: |            (그대로 — 줄바꿈 유지. |- · |+ · >- · >+ 도)
+          여러 줄 …
+        description: "따옴표가
+          다음 줄까지 이어지는 것"
+        description: 따옴표 없이
+          들여 써서 이어지는 줄     (YAML 처럼 띄어쓰기로 잇는다)
+    중첩된 값(metadata: 아래 들여 쓴 키들)은 글 그대로 둔다. 주석(#)과 빈 줄은 건너뛴다.
+    """
+    import textwrap
+    줄들 = (머리 or "").replace("\r\n", "\n").split("\n")
+    나온: dict[str, str] = {}
+    i = 0
+    키줄 = re.compile(r"^([A-Za-z_][\w.-]*)\s*:(?:\s+|$)(.*)$")
+    while i < len(줄들):
+        m = 키줄.match(줄들[i])
+        if not m:
+            i += 1
+            continue
+        키, 값 = m.group(1).lower(), m.group(2).rstrip()
+        # 줄 끝 주석 (따옴표 밖)
+        if 값 and 값[0] not in "\"'" and " #" in 값:
+            값 = 값.split(" #", 1)[0].rstrip()
+        i += 1
+        딸린 = []
+        while i < len(줄들) and (not 줄들[i].strip() or 줄들[i][:1] in (" ", "\t")):
+            딸린.append(줄들[i])
+            i += 1
+        while 딸린 and not 딸린[-1].strip():
+            딸린.pop()
+        블록 = re.fullmatch(r"([|>])([+-]?)\d*([+-]?)", 값)
+        if 블록:
+            글 = textwrap.dedent("\n".join(딸린))
+            if 블록.group(1) == ">":
+                문단들 = re.split(r"\n\s*\n", 글)
+                글 = "\n".join(" ".join(x.strip() for x in 문단.splitlines() if x.strip()) for 문단 in 문단들)
+            나온[키] = 글.strip()
+        elif 값[:1] in ("\"", "'") and not (len(값) >= 2 and 값[-1] == 값[0]):
+            # 여러 줄에 걸친 따옴표 값
+            모음 = [값]
+            for 줄 in 딸린:
+                모음.append(줄.strip())
+                if 줄.rstrip().endswith(값[0]):
+                    break
+            나온[키] = _따옴표풀기(" ".join(x for x in 모음 if x))
+        elif 값:
+            이어짐 = [x.split(" #", 1)[0].strip() for x in 딸린 if x.strip() and not x.strip().startswith("#")]
+            이어짐 = [x for x in 이어짐 if x]
+            if 딸린 and any(키줄.match(x.strip()) for x in 딸린 if x.strip()):
+                이어짐 = []          # 중첩된 키들 — 이어지는 글이 아니다
+            나온[키] = _따옴표풀기(" ".join([값, *이어짐]))
+        else:
+            나온[키] = textwrap.dedent("\n".join(딸린)).strip()   # 중첩 값 · 목록은 글 그대로
+    return 나온
+
+
 def SKILL_읽기(글: str) -> dict:
-    """SKILL.md → {이름, 설명, 본문}. 맨 위 `---` 사이의 name · description 을 읽는다."""
-    글 = (글 or "").lstrip("\ufeff")
-    이름 = 설명 = ""
+    """SKILL.md → {이름, 설명, 본문}. 맨 위 `---` 사이 YAML 의 name · description 을 읽는다 (여러 줄 값도)."""
+    글 = (글 or "").lstrip("\ufeff").replace("\r\n", "\n")
     본문 = 글
-    m = re.match(r"^---\s*\n(.*?)\n---\s*\n?(.*)$", 글, re.S)
+    머리 = {}
+    m = re.match(r"^---[ \t]*\n(.*?)\n---[ \t]*(?:\n|$)(.*)$", 글, re.S)
     if m:
-        머리, 본문 = m.group(1), m.group(2)
-        for 줄 in 머리.splitlines():
-            k, _, v = 줄.partition(":")
-            k, v = k.strip().lower(), v.strip().strip('"').strip("'")
-            if k == "name":
-                이름 = v
-            elif k == "description":
-                설명 = v
+        머리, 본문 = 머리말_읽기(m.group(1)), m.group(2)
+    이름 = (머리.get("name") or "").strip()
+    설명 = (머리.get("description") or "").strip()
     if not 이름:
         h = re.search(r"^#\s+(.+)$", 본문, re.M)
         이름 = h.group(1).strip() if h else ""
-    return {"이름": 이름[:64], "설명": 설명[:1000], "본문": 본문.strip()}
+    return {"이름": 이름[:64], "설명": 설명[:2000], "본문": 본문.strip()}
 
 
 def zip_읽기(내용: bytes) -> dict:
-    """스킬 폴더 zip → {이름, 설명, 본문, 파일: {경로: 글}, 실행안함: [경로]}."""
+    """스킬 폴더 zip → {이름, 설명, 본문, 파일: {경로: 글 | 이진표+base64}, 스크립트: [경로], 빠짐: [경로]}."""
+    import base64
     try:
         z = zipfile.ZipFile(io.BytesIO(내용))
     except zipfile.BadZipFile:
         raise SkillError("zip 파일을 읽지 못했습니다.") from None
-    이름들 = [n for n in z.namelist() if not n.endswith("/") and "__MACOSX" not in n]
+    이름들 = [n for n in z.namelist() if not n.endswith("/") and "__MACOSX" not in n
+            and "__pycache__" not in n and not Path(n).name.startswith(".")]
     skill = sorted((n for n in 이름들 if Path(n).name.upper() == "SKILL.MD"), key=lambda n: n.count("/"))
     if not skill:
         raise SkillError("zip 안에 SKILL.md 가 없습니다.")
     뿌리 = str(Path(skill[0]).parent)
     뿌리 = "" if 뿌리 == "." else 뿌리 + "/"
     정보 = SKILL_읽기(z.read(skill[0]).decode("utf-8", "replace"))
-    파일, 실행안함, 합 = {}, [], 0
+    파일, 스크립트, 빠짐, 합 = {}, [], [], 0
     for n in 이름들:
         if n == skill[0] or not n.startswith(뿌리):
             continue
         상대 = n[len(뿌리):]
-        끝 = Path(n).suffix.lower()
-        if 끝 in _스크립트:
-            실행안함.append(상대)
+        if ".." in Path(상대).parts:
             continue
-        if 끝 not in _글파일:
+        끝 = Path(n).suffix.lower()
+        if 끝 not in _글파일 + _스크립트 + _이진파일:
+            빠짐.append(상대)
             continue
         글 = z.read(n)
         if len(글) > _파일한도 or 합 + len(글) > _전체한도:
+            빠짐.append(상대)
             continue
         합 += len(글)
-        파일[상대] = 글.decode("utf-8", "replace")
-    return {**정보, "파일": 파일, "실행안함": 실행안함}
+        if 끝 in _이진파일:
+            파일[상대] = 이진표 + base64.b64encode(글).decode()
+        else:
+            파일[상대] = 글.decode("utf-8", "replace")
+        if 끝 in _스크립트:
+            스크립트.append(상대)
+    return {**정보, "파일": 파일, "스크립트": 스크립트, "빠짐": 빠짐}
+
+
+def 파일종류(경로: str, 값: str) -> str:
+    """스킬 파일 하나가 «참고» · «스크립트» · «이진» 중 무엇인가."""
+    if str(값).startswith(이진표):
+        return "이진"
+    return "스크립트" if Path(경로).suffix.lower() in _스크립트 else "참고"
 
 
 def 주기확인(주기: dict) -> dict:
@@ -175,6 +266,7 @@ def _예약(r) -> dict:
     d = dict(r)
     d["주기"] = json.loads(d.pop("주기_json") or "{}")
     d["켜짐"] = bool(d["켜짐"])
+    d["고치기"] = bool(d.get("고치기", 1))
     return d
 
 
@@ -184,6 +276,10 @@ class AssistantStore:
         secure_dir(self.path.parent)
         self._conn = Db(self.path)
         self._conn.executescript(_SCHEMA)
+        # 예전 DB 에 없던 열 (예약 실행 중 시스템을 고쳐도 되나)
+        열들 = {r[1] for r in self._conn.execute("PRAGMA table_info(schedules)")}
+        if "고치기" not in 열들:
+            self._conn.execute("ALTER TABLE schedules ADD COLUMN 고치기 INTEGER DEFAULT 1")
         self._conn.commit()
         for suffix in ("", "-wal", "-shm"):
             secure_file(Path(str(self.path) + suffix))
@@ -313,7 +409,7 @@ class AssistantStore:
         return _예약(r) if r else None
 
     def save_schedule(self, 주인: str, *, sid: int | None, 이름: str, 할일: str, 주기: dict,
-                      켜짐: bool = True) -> dict:
+                      켜짐: bool = True, 고치기: bool = True) -> dict:
         이름, 할일 = (이름 or "").strip()[:80], (할일 or "").strip()[:4000]
         if not 이름 or not 할일:
             raise ValueError("예약 이름과 할 일을 적어 주세요.")
@@ -321,12 +417,12 @@ class AssistantStore:
         if sid:
             if not self.schedule(주인, sid):
                 raise ValueError("없는 예약입니다.")
-            self._conn.execute("UPDATE schedules SET 이름=?, 할일=?, 주기_json=?, 켜짐=? WHERE id=?",
-                               (이름, 할일, json.dumps(주기, ensure_ascii=False), int(켜짐), sid))
+            self._conn.execute("UPDATE schedules SET 이름=?, 할일=?, 주기_json=?, 켜짐=?, 고치기=? WHERE id=?",
+                               (이름, 할일, json.dumps(주기, ensure_ascii=False), int(켜짐), int(고치기), sid))
         else:
             sid = self._conn.execute(
-                "INSERT INTO schedules (주인, 이름, 할일, 주기_json, 켜짐, 만든때) VALUES (?,?,?,?,?,?)",
-                (주인, 이름, 할일, json.dumps(주기, ensure_ascii=False), int(켜짐), _지금())).lastrowid
+                "INSERT INTO schedules (주인, 이름, 할일, 주기_json, 켜짐, 만든때, 고치기) VALUES (?,?,?,?,?,?,?)",
+                (주인, 이름, 할일, json.dumps(주기, ensure_ascii=False), int(켜짐), _지금(), int(고치기))).lastrowid
         self._conn.commit()
         return self.schedule(주인, sid)
 

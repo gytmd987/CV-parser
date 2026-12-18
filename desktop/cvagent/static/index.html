@@ -181,13 +181,15 @@ function render(e){
     case 'decision': { const d=cards['a'+e.ref]; if(d){ d.querySelector('.act').outerHTML =
         `<div class="act"><span class="pill">${e.ok?'실행함':'거절함'}</span></div>`; } break; }
     case 'blocked': add(`<b>막았습니다</b> — ${esc((e.hits||[]).join(', '))}<pre>${esc(e.text)}</pre>`,'card blocked'); break;
-    case 'proposal': add(`<b>제안</b> (예약 실행이라 실행하지 않음) — <code>${esc(e.tool)}</code><pre>${esc(JSON.stringify(e.args,null,2))}</pre>`,'card prop'); break;
+    case 'proposal': add(`<b>제안</b> (예약 실행 — 실행하지 않음) — <code>${esc(e.tool)}</code><pre>${esc(JSON.stringify(e.args,null,2))}</pre>`,'card prop'); break;
     case 'captcha': {
       const d = add(`<b>구글이 로봇 확인을 요구합니다.</b> 브라우저 창에서 한 번 확인해 주세요.`
         + `<div class="act" style="margin-top:8px;display:flex;gap:8px"><button class="pri">브라우저에서 확인</button><button>확인 끝 — 다시 숨기기</button></div>`,'card captcha');
       const [o,c] = d.querySelectorAll('button');
       o.onclick=()=>api('/api/browser',{visible:true,url:e.url}); c.onclick=()=>api('/api/browser',{visible:false});
       break; }
+    case 'files': add(`<b>스크립트가 만든 파일</b> — 이 PC 의 <code>${esc(e.folder)}</code>`
+      + `<pre>${esc((e.files||[]).join('\n'))}</pre>`,'card'); break;
     case 'error': add(esc(e.text),'card err'); break;
     case 'changed': if (!재생중) 부모에게({type:'cvagent-changed'}); break;
   }
@@ -265,7 +267,7 @@ function 주기글(p){ if(!p) return '';
   if (p.종류==='매주') return `매주 ${(p.요일||[]).map(i=>요일들[i]).join('·')} ${p.시각}`;
   return `${p.종류} ${p.시각}`; }
 function 예약폼(s){
-  s = s || {주기:{종류:'평일',시각:'09:00'}, 켜짐:true}; const p = s.주기||{};
+  s = s || {주기:{종류:'평일',시각:'09:00'}, 켜짐:true, 고치기:true}; const p = s.주기||{};
   const f = document.createElement('div'); f.className='sf';
   f.innerHTML = `<b>${s.id?'예약 고치기':'새 예약'}</b>
     <input type="text" name="이름" placeholder="이름 (예: 주간 검토 정리)" value="${esc(s.이름||'')}">
@@ -275,6 +277,7 @@ function 예약폼(s){
       <span class="ivl"><input type="number" name="시간" min="1" max="168" value="${esc(p.시간||6)}" style="width:70px"> 시간마다</span></div>
     <div class="row days">${요일들.map((d,i)=>`<label><input type="checkbox" value="${i}"${(p.요일||[]).includes(i)?' checked':''}>${d}</label>`).join('')}</div>
     <label class="tg"><input type="checkbox" name="켜짐"${s.켜짐?' checked':''}> 켜짐</label>
+    <label class="tg"><input type="checkbox" name="고치기"${s.고치기!==false?' checked':''}> 실행 중 시스템을 고쳐도 됨 (끄면 제안만 남김 · 웹 페이지를 읽은 뒤의 변경은 늘 제안)</label>
     <div class="row"><button class="pri">저장</button><button type="button" class="cancel">취소</button></div>`;
   const 종류 = f.querySelector('[name=종류]');
   const 보임 = () => { const k = 종류.value;
@@ -289,7 +292,8 @@ function 예약폼(s){
     else { 주기.시각 = f.querySelector('[name=시각]').value;
       if (k==='매주') 주기.요일 = [...f.querySelectorAll('.days input:checked')].map(x=>+x.value); }
     const x = await api('/api/schedule/save', {id:s.id, 이름:f.querySelector('[name=이름]').value,
-      할일:f.querySelector('[name=할일]').value, 주기, 켜짐:f.querySelector('[name=켜짐]').checked});
+      할일:f.querySelector('[name=할일]').value, 주기, 켜짐:f.querySelector('[name=켜짐]').checked,
+      고치기:f.querySelector('[name=고치기]').checked});
     if (x.error){ alert(x.error); return; } 예약들(); };
   return f;
 }
@@ -298,12 +302,13 @@ async function 예약들(){
   const r = await api('/api/schedules');
   if (r.error && !r.schedules){ dbody.innerHTML = `<div class="card err">${esc(r.error)}</div>`; return; }
   dbody.innerHTML = '<div class="status">정해진 때에 AI 가 할 일입니다. 이 프로그램이 켜져 있을 때 실행되고, '
-    + '결과는 «대화» 에 안 읽음으로 남습니다. 예약 실행에서는 시스템을 고치지 않고 제안만 남깁니다.'
+    + '결과는 «대화» 에 안 읽음으로 남습니다. «고쳐도 됨» 인 예약은 시스템을 고치고, 아니면 제안만 남깁니다.'
     + (r.enabled ? '' : ' <b>이 PC 에서는 예약 실행이 꺼져 있습니다 (CVAGENT_SCHEDULES=0).</b>')
     + (r.error ? ` <b>마지막 확인 오류: ${esc(r.error)}</b>` : '') + '</div>';
   for (const s of r.schedules||[]){
     const d = document.createElement('div'); d.className='ci';
     d.innerHTML = `<div class="t"><b>${esc(s.이름)}${s.켜짐?'':' (꺼짐)'}</b><small>${esc(주기글(s.주기))}`
+      + `${s.고치기===false?' · 제안만':' · 고쳐도 됨'}`
       + `${s.마지막실행?' · 마지막 '+esc(s.마지막실행):''}</small></div>`
       + '<button class="run">지금 실행</button><button class="ed">고치기</button><button class="del">지우기</button>';
     d.querySelector('.run').onclick = async () => { const x = await api('/api/schedule/run',{id:s.id});

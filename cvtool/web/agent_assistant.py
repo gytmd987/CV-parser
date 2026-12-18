@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+from ..assistant import 이진표, 실행되는스크립트, 파일종류
 from ..auth import User
 from .state import assistant
 
@@ -34,8 +35,16 @@ def assistant_context(me: User, args: dict) -> dict:
             "알림": "스킬은 할 일이 그 설명에 맞을 때 skill_get(이름) 으로 본문을 읽고 그 절차대로 한다."}
 
 
+def _나눔(s: dict) -> dict:
+    나눔 = {"참고": [], "스크립트": [], "이진": []}
+    for 경로, 값 in sorted(s["파일"].items()):
+        나눔[파일종류(경로, 값)].append(경로)
+    return 나눔
+
+
 def skills_list(me: User, args: dict) -> dict:
-    return {"스킬": [{**_스킬요약(s), "참고파일": sorted(s["파일"])} for s in assistant.skills(켜진것만=True)]}
+    return {"스킬": [{**_스킬요약(s), "참고파일": (n := _나눔(s))["참고"], "스크립트": n["스크립트"],
+                     "기타파일": n["이진"]} for s in assistant.skills(켜진것만=True)]}
 
 
 def _켜진스킬(이름: str) -> dict:
@@ -47,8 +56,14 @@ def _켜진스킬(이름: str) -> dict:
 
 def skill_get(me: User, args: dict) -> dict:
     s = _켜진스킬(args.get("이름"))
-    return {"이름": s["이름"], "설명": s["설명"], "본문": s["본문"], "참고파일": sorted(s["파일"]),
-            "알림": "참고 파일은 skill_file 로 읽는다. 스킬 안의 스크립트는 실행할 수 없다 — 글로 된 절차만 따른다."}
+    n = _나눔(s)
+    알림 = "참고 파일 · 스크립트 내용은 skill_file 로 읽는다."
+    if n["스크립트"]:
+        알림 += (" 본문이 스크립트를 실행하라고 하면 실행한다 — 사용자 PC 의 CV 에이전트는 skill_run 으로, 그 밖의 "
+               "에이전트는 skill_bundle 로 스킬 폴더 전체를 받아 자기 환경에서. 경로는 스킬 폴더 기준이다"
+               f" (CV 에이전트가 실행하는 것: {', '.join(실행되는스크립트)}).")
+    return {"이름": s["이름"], "설명": s["설명"], "본문": s["본문"], "참고파일": n["참고"],
+            "스크립트": n["스크립트"], "기타파일": n["이진"], "알림": 알림}
 
 
 def skill_file(me: User, args: dict) -> dict:
@@ -56,13 +71,28 @@ def skill_file(me: User, args: dict) -> dict:
     파일 = str(args.get("파일") or "")
     if 파일 not in s["파일"]:
         raise _오류(f"이 스킬에 없는 파일입니다: {파일} (있는 것: {', '.join(sorted(s['파일'])) or '없음'})")
-    return {"이름": s["이름"], "파일": 파일, "내용": s["파일"][파일]}
+    값 = s["파일"][파일]
+    if 값.startswith(이진표):
+        크기 = len(값) - len(이진표)
+        return {"이름": s["이름"], "파일": 파일, "내용": f"(이진 파일 약 {크기 * 3 // 4:,}바이트 — 글로 읽을 수 없다. "
+                "스크립트를 실행하면 스킬 폴더에 같이 놓인다)"}
+    return {"이름": s["이름"], "파일": 파일, "내용": 값}
+
+
+def skill_bundle(me: User, args: dict) -> dict:
+    """스킬 폴더 전체 — 스크립트를 자기 환경에서 실행하려는 에이전트용. 이진 파일은 {"base64": …}."""
+    s = _켜진스킬(args.get("이름"))
+    파일 = {"SKILL.md": f"---\nname: {s['이름']}\ndescription: {s['설명']}\n---\n{s['본문']}\n"}
+    for 경로, 값 in s["파일"].items():
+        파일[경로] = {"base64": 값[len(이진표):]} if 값.startswith(이진표) else 값
+    return {"이름": s["이름"], "파일": 파일, "스크립트": _나눔(s)["스크립트"]}
 
 
 # --- 예약 (자기 것만) -------------------------------------------------------------------
 def schedule_list(me: User, args: dict) -> dict:
     return {"예약": assistant.schedules(_주인(me)),
-            "알림": "예약은 사용자 PC 의 CV 에이전트가 켜져 있을 때 실행된다. 예약 실행 중에는 시스템을 고치지 않고 제안만 남긴다."}
+            "알림": "예약은 사용자 PC 의 CV 에이전트가 켜져 있을 때 실행된다. 고치기=true 인 예약은 실행 중에 시스템을 "
+                   "고친다 (웹 페이지를 읽은 뒤의 변경은 제안으로만). false 면 제안만 남긴다."}
 
 
 def schedule_save(me: User, args: dict) -> dict:
@@ -71,7 +101,7 @@ def schedule_save(me: User, args: dict) -> dict:
         sid = int(sid) if sid not in (None, "", 0) else None
         r = assistant.save_schedule(_주인(me), sid=sid, 이름=str(args.get("이름") or ""),
                                     할일=str(args.get("할일") or ""), 주기=args.get("주기") or {},
-                                    켜짐=bool(args.get("켜짐", True)))
+                                    켜짐=bool(args.get("켜짐", True)), 고치기=bool(args.get("고치기", True)))
     except (TypeError, ValueError) as exc:
         raise _오류(str(exc)) from None
     from .state import audit
@@ -146,7 +176,7 @@ def agent_sched_mark(me: User, args: dict) -> dict:
 숨김 = frozenset({"agent_conv_list", "agent_conv_get", "agent_conv_save", "agent_conv_read",
                 "agent_conv_delete", "agent_sched_mark"})
 #: 읽기만 하는 도구
-읽기 = frozenset({"assistant_context", "skills_list", "skill_get", "skill_file", "schedule_list",
+읽기 = frozenset({"assistant_context", "skills_list", "skill_get", "skill_file", "skill_bundle", "schedule_list",
                 "agent_conv_list", "agent_conv_get"})
 
 
@@ -167,13 +197,19 @@ def 도구목록():
         ("skill_get", "Read one skill's full procedure. Use it when the task matches the skill's description, "
          "then follow it.", _입력(("이름",), 이름=s("skill name from skills_list")), 권한, skill_get),
         ("skill_file", "Read a reference file bundled with a skill.",
-         _입력(("이름", "파일"), 이름=s("skill name"), 파일=s("file path from skill_get 참고파일")), 권한, skill_file),
+         _입력(("이름", "파일"), 이름=s("skill name"), 파일=s("file path from skill_get (참고파일 or 스크립트)")),
+         권한, skill_file),
+        ("skill_bundle", "Every file of a skill (scripts, templates as base64) so you can run its scripts in "
+         "your own environment, as the skill's instructions say.",
+         _입력(("이름",), 이름=s("skill name")), 권한, skill_bundle),
         ("schedule_list", "My scheduled tasks (run by the user's CV agent app while it is on).",
          _입력(), 권한, schedule_list),
         ("schedule_save", "Add (no id) or change (id) one of my scheduled tasks. Only when the user asked.",
          _입력(("이름", "할일", "주기"), id={"type": "integer", "description": "schedule id to change (omit to add)"},
              이름=s("short name"), 할일=s("what to do, written as an instruction to the assistant"), 주기=주기,
-             켜짐={"type": "boolean", "description": "default true"}), 권한, schedule_save),
+             켜짐={"type": "boolean", "description": "default true"},
+             고치기={"type": "boolean", "description": "allow the scheduled run to change the system and run skill "
+                    "scripts (default true). false: changes are only left as proposals"}), 권한, schedule_save),
         ("schedule_delete", "Delete one of my scheduled tasks. Only when the user asked.",
          _입력(("id",), id={"type": "integer", "description": "schedule id"}), 권한, schedule_delete),
         ("agent_conv_list", "(internal) my saved conversations", _입력(), 권한, agent_conv_list),

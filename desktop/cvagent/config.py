@@ -75,7 +75,12 @@ class Config:
     schedules: bool = True
     #: 고치는 도구를 사람 확인 없이 바로 실행 (기본은 확인)
     auto_approve: bool = False
+    #: 스킬 스크립트(skill_run)를 돌리는 파이썬 (비우면 이 앱을 돌리는 파이썬) · 한 번에 돌리는 최대 초
+    skill_python: str = ""
+    script_timeout: float = 120.0
     profile_dir: Path = field(default_factory=lambda: HOME / "browser-profile")
+    #: 스킬 스크립트가 만든 파일을 두는 곳
+    outputs_dir: Path = field(default_factory=lambda: HOME / "outputs")
 
     @classmethod
     def load(cls) -> "Config":
@@ -87,9 +92,9 @@ class Config:
 
         c = cls()
         for 이름 in ("llm_base_url", "llm_model", "llm_api_key", "system_url", "system_token",
-                   "browser", "browser_path", "browser_mode", "search_home"):
+                   "browser", "browser_path", "browser_mode", "search_home", "skill_python"):
             setattr(c, 이름, str(g(이름, getattr(c, 이름))))
-        for 이름 in ("llm_timeout", "llm_temperature", "overview_wait"):
+        for 이름 in ("llm_timeout", "llm_temperature", "overview_wait", "script_timeout"):
             setattr(c, 이름, float(g(이름, getattr(c, 이름))))
         for 이름 in ("llm_max_tokens", "port", "max_steps", "max_browser_actions", "history_chars"):
             setattr(c, 이름, int(g(이름, getattr(c, 이름))))
@@ -97,6 +102,8 @@ class Config:
             setattr(c, 이름, _참(g(이름, "1" if getattr(c, 이름) else "0")))
         if g("profile_dir", ""):
             c.profile_dir = Path(g("profile_dir", ""))
+        if g("outputs_dir", ""):
+            c.outputs_dir = Path(g("outputs_dir", ""))
         c.llm_base_url = c.llm_base_url.rstrip("/")
         c.system_url = c.system_url.rstrip("/")
         c.파일 = 파일

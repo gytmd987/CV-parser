@@ -167,7 +167,7 @@ def make_server(agent, browser, port: int, system_url: str, key: str | None = No
                 return self._보내기(200, {"ok": True})
             if 경로 in ("/api/schedule/save", "/api/schedule/delete"):
                 도구 = "schedule_save" if 경로.endswith("save") else "schedule_delete"
-                인자 = {k: d[k] for k in ("id", "이름", "할일", "주기", "켜짐") if k in d and d[k] not in (None, "")}
+                인자 = {k: d[k] for k in ("id", "이름", "할일", "주기", "켜짐", "고치기") if k in d and d[k] not in (None, "")}
                 ok, 글, 구조 = agent.mcp.call(도구, 인자)
                 return self._보내기(200 if ok else 400, 구조 if ok else {"error": 글})
             if 경로 == "/api/schedule/run":

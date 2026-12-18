@@ -397,7 +397,7 @@ def test_예약_실행은_고치지_않고_제안으로_남긴다(시스템, web
         {"content": "", "tool_calls": [_부름("venue_list_save", 항목=[{"이름": "예약학회", "등급": "우수"}])]},
         {"content": "보고: 예약학회를 우수로 넣자고 제안합니다."}], auto_approve=True)
     ok, 글, 구조 = 시스템.call("schedule_save", {"이름": "주간 정리", "할일": "학회 정리해줘",
-                                              "주기": {"종류": "매일", "시각": "09:00"}})
+                                              "주기": {"종류": "매일", "시각": "09:00"}, "고치기": False})
     sid = 구조["저장"]["id"]
     m.assistant._conn.execute("UPDATE schedules SET 만든때='2026-01-01 00:00:00' WHERE id=?", (sid,))
     m.assistant._conn.commit()
@@ -420,6 +420,90 @@ def test_예약_실행은_고치지_않고_제안으로_남긴다(시스템, web
     a.열기(예약대화["id"])
     assert next(c for c in a.대화목록() if c["id"] == 예약대화["id"])["읽음"]
     시스템.call("schedule_delete", {"id": sid})
+
+
+def test_고쳐도_되는_예약은_고치고_웹을_읽은_뒤에는_제안(시스템, web_client):
+    m = web_client.module
+    a, llm = _에이전트(시스템, [
+        {"content": "", "tool_calls": [_부름("venue_list_save", 항목=[{"이름": "예약고침학회", "등급": "우수"}])]},
+        {"content": "", "tool_calls": [_부름("web_search", query="ICML ranking")]},
+        {"content": "", "tool_calls": [_부름("venue_list_save", 항목=[{"이름": "웹뒤학회", "등급": "우수"}])]},
+        {"content": "보고"}])
+    a.run_schedule({"id": 999, "이름": "고치는 예약", "할일": "학회 넣어줘", "고치기": True}, "2026-12-18 09:00")
+    이름들 = {x["이름"] for x in m.registry.우수목록()}
+    assert "예약고침학회" in 이름들 and "웹뒤학회" not in 이름들         # 확인 없이 고침 · 웹 뒤에는 제안
+    assert "시스템을 고쳐도 된다" in llm.받은것[0]["messages"][0]["content"]
+    c = next(x for x in a.대화목록() if x["예약_id"] == 999)
+    사건 = m.assistant.conversation("agent:데스크톱시험", c["id"])["사건"]
+    assert [e["tool"] for e in 사건 if e["type"] == "proposal"] == ["venue_list_save"]
+    assert not any(e["type"] == "approval" for e in 사건)
+    m.assistant.delete_conversation("agent:데스크톱시험", c["id"])
+    m.registry.우수_지우기(next(x["id"] for x in m.registry.우수목록() if x["이름"] == "예약고침학회"))
+
+
+SKILL_PY = r"""import json, sys
+from pathlib import Path
+rows = json.loads(Path("input/data.json").read_text(encoding="utf-8"))
+tmpl = Path("templates/head.txt").read_text(encoding="utf-8").strip()
+import os
+Path("out").mkdir(exist_ok=True)
+Path("out/table.csv").write_text(tmpl + "\n" + "\n".join(f"{r['이름']},{r['점수'] * int(sys.argv[1])}" for r in rows),
+                                 encoding="utf-8")
+Path("out/blob.bin").write_bytes(bytes([0, 1, 2]))
+print("행", len(rows), "토큰", os.environ.get("CVAGENT_SYSTEM_TOKEN", "없음"), sys.stdin.read().strip())
+print("경고", file=sys.stderr)
+"""
+
+
+def test_스킬_스크립트를_확인받고_PC_에서_실행한다(시스템, web_client, tmp_path, monkeypatch):
+    m = web_client.module
+    from cvtool.assistant import 이진표
+    m.assistant.save_skill("표만들기", "점수표를 만든다", "scripts/make.py 2 로 실행한다",
+                           파일={"scripts/make.py": SKILL_PY, "templates/head.txt": "이름,점수\n",
+                                 "logo.png": 이진표 + "AAEC"})
+    monkeypatch.setenv("CVAGENT_SYSTEM_TOKEN", "비밀토큰")
+    부름 = _부름("skill_run", 이름="표만들기", 파일="scripts/make.py", args=["2"], stdin="안녕",
+               files={"input/data.json": json.dumps([{"이름": "가", "점수": 3}, {"이름": "나", "점수": 5}])})
+    a, llm = _에이전트(시스템, [
+        {"content": "", "tool_calls": [_부름("skill_run", 이름="표만들기", 파일="scripts/없음.py")]},
+        {"content": "", "tool_calls": [부름]},
+        {"content": "만들었습니다."}], outputs_dir=tmp_path / "out")
+    t = threading.Thread(target=a.run, args=("점수표 만들어줘",))
+    t.start()
+    for _ in range(200):
+        확인 = [e for e in a.events if e["type"] == "approval"]
+        if 확인:
+            break
+        time.sleep(0.05)
+    assert 확인 and 확인[0]["tool"] == "skill_run"                    # 없는 스크립트는 묻지도 않고 오류
+    a.decide(확인[0]["id"], True)
+    t.join(60)
+    이름들 = {x["function"]["name"] for x in llm.받은것[0]["tools"]}
+    assert "skill_run" in 이름들 and "skill_bundle" not in 이름들
+    결과들 = [x["content"] for x in a.messages if x["role"] == "tool"]
+    assert "scripts/make.py" in 결과들[0] and "없음.py" in 결과들[0]
+    r = 결과들[1]
+    assert "종료 코드 0" in r and "행 2 토큰 없음 안녕" in r and "경고" in r      # 비밀값은 스크립트에 안 간다
+    assert "가,6" in r and "나,10" in r
+    폴더 = next(e for e in a.events if e["type"] == "files")["folder"]
+    assert (Path(폴더) / "out" / "table.csv").read_text(encoding="utf-8").startswith("이름,점수\n가,6")
+    assert (Path(폴더) / "out" / "blob.bin").read_bytes() == bytes([0, 1, 2])
+    assert not (Path(폴더) / "input").exists()                         # 넘긴 입력은 결과가 아니다
+    m.assistant.delete_skill(m.assistant.skill("표만들기")["id"])
+
+
+def test_스킬_실행_경로_검사와_시간_제한(tmp_path):
+    from cvagent import skillrun
+    묶음 = {"이름": "x", "파일": {"a.py": "import time; time.sleep(5)", "b.sh": "echo", "../c.py": "x"}}
+    with pytest.raises(skillrun.SkillRunError, match="밖"):
+        skillrun.실행(묶음, "a.py", 출력폴더=tmp_path)
+    묶음["파일"].pop("../c.py")
+    with pytest.raises(skillrun.SkillRunError, match=".py"):
+        skillrun.실행(묶음, "b.sh", 출력폴더=tmp_path)
+    with pytest.raises(skillrun.SkillRunError, match="밖"):
+        skillrun.실행(묶음, "a.py", files={"/etc/x": "y"}, 출력폴더=tmp_path)
+    r = skillrun.실행(묶음, "a.py", 출력폴더=tmp_path, 제한시간=0.5)
+    assert r["code"] is None and "시간 제한" in r["stderr"] and "시간 초과" in skillrun.글로(r)
 
 
 def test_예약_때_계산():
@@ -619,6 +703,10 @@ def test_대화_예약_화면_API(시스템, web_client):
         sid = api("/api/schedule/save", {"이름": "바로", "할일": "보고해줘",
                                          "주기": {"종류": "간격", "시간": 24}})["저장"]["id"]
         assert [x["이름"] for x in api("/api/schedules")["schedules"]] == ["바로"]
+        고침 = api("/api/schedule/save", {"id": sid, "이름": "바로2", "할일": "보고해줘",
+                                          "주기": {"종류": "간격", "시간": 12}, "켜짐": True, "고치기": False})["저장"]
+        assert (고침["id"], 고침["이름"], 고침["주기"]["시간"], 고침["고치기"]) == (sid, "바로2", 12, False)
+        assert [(x["이름"], x["고치기"]) for x in api("/api/schedules")["schedules"]] == [("바로2", False)]
         assert api("/api/schedule/run", {"id": sid})["ok"]
         기다림()
         assert api("/api/unread")["n"] == 1

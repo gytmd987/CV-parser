@@ -138,9 +138,11 @@ def _기록(me: User, cid: str, 비고: str, 항목: str = "", 새값: str = "")
 ## 팀 스킬 · 팀 메모 (일을 시작할 때)
 - `assistant_context` 로 팀 메모(늘 지킬 규칙)와 팀 스킬 목록(이름 · 언제 쓰는지)을 본다.
 - 시킨 일이 어떤 스킬의 설명에 맞으면 `skill_get(이름)` 으로 절차를 읽고 그대로 한다
-  (참고 파일은 `skill_file`). 스킬 안의 스크립트는 실행하지 않는다.
+  (참고 파일 · 스크립트 내용은 `skill_file`). 절차가 스크립트를 실행하라고 하면 실행한다 — 사용자 PC 의
+  CV 에이전트는 `skill_run`, 그 밖의 에이전트는 `skill_bundle` 로 스킬 폴더 전체를 받아 자기 환경에서.
 - `schedule_list` · `schedule_save` · `schedule_delete` 는 사용자 PC 의 CV 에이전트가 정해진 때 하는
-  예약 작업이다. 사람이 시킬 때만 만든다.
+  예약 작업이다. 사람이 시킬 때만 만들고 고친다 (`schedule_save(id=…)`). `고치기=false` 면 예약 실행은
+  시스템을 고치지 않고 제안만 남긴다.
 
 ## 그 밖에
 - `candidates_search` · `candidate_get` · `projects_list` 로 저장된 정보를 본다.

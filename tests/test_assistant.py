@@ -10,7 +10,7 @@ import zipfile
 
 import pytest
 
-from cvtool.assistant import AssistantStore, SKILL_읽기, SkillError, zip_읽기, 주기확인
+from cvtool.assistant import AssistantStore, SKILL_읽기, SkillError, zip_읽기, 이진표, 주기확인, 파일종류
 from cvtool.config import settings
 
 from tests.test_agent import _도구, _mcp
@@ -45,13 +45,36 @@ def test_SKILL_md_와_zip_을_읽는다():
                  "본문": "# Impact factor\n1. JCR 기준으로 찾는다."}
     assert SKILL_읽기("# 제목만\n본문")["이름"] == "제목만"
     z = zip_읽기(_zip({"if/SKILL.md": SKILL, "if/reference/jcr.md": "표", "if/scripts/run.py": "import os",
-                      "if/logo.png": "x", "__MACOSX/if/._SKILL.md": "x"}))
-    assert z["이름"] == "impact-factor" and z["파일"] == {"reference/jcr.md": "표"}
-    assert z["실행안함"] == ["scripts/run.py"]
+                      "if/logo.png": "x", "if/scripts/__pycache__/run.pyc": "x", "if/movie.mov": "x",
+                      "__MACOSX/if/._SKILL.md": "x"}))
+    assert z["이름"] == "impact-factor"
+    assert z["파일"] == {"reference/jcr.md": "표", "scripts/run.py": "import os", "logo.png": 이진표 + "eA=="}
+    assert z["스크립트"] == ["scripts/run.py"] and z["빠짐"] == ["movie.mov"]
+    assert [파일종류(n, t) for n, t in sorted(z["파일"].items())] == ["이진", "참고", "스크립트"]
     with pytest.raises(SkillError):
         zip_읽기(_zip({"a.md": "x"}))
     with pytest.raises(SkillError):
         zip_읽기(b"not a zip")
+
+
+@pytest.mark.parametrize("머리, 설명", [
+    ("description: >\n  첫 줄\n  둘째 줄\n\n  새 문단\n", "첫 줄 둘째 줄\n새 문단"),
+    ("description: |\n  줄1\n  줄2\n", "줄1\n줄2"),
+    ("description: |-\n  - 항목: 하나\n  # 주석 아님\n", "- 항목: 하나\n# 주석 아님"),
+    ("description: 이어지는\n  평범한 줄  # 주석\n", "이어지는 평범한 줄"),
+    ('description: "따옴표\n  여러 줄"\n', "따옴표 여러 줄"),
+    ("description: 'it''s'\r\n", "it's"),
+    ("description: >-\n    깊게\n    들여씀\nmetadata:\n  version: 2\n  tags: [a, b]\n", "깊게 들여씀"),
+])
+def test_SKILL_머리말_여러_줄_yaml(머리, 설명):
+    글 = f"---\nname: multi\n{머리}---\n본문\n".replace("\r\n---", "\n---")
+    s = SKILL_읽기(글)
+    assert (s["이름"], s["설명"], s["본문"]) == ("multi", 설명, "본문")
+
+
+def test_SKILL_머리말_CRLF_와_빈_본문():
+    s = SKILL_읽기("---\r\nname: crlf\r\ndescription: >\r\n  가\r\n  나\r\n---\r\n")
+    assert (s["이름"], s["설명"], s["본문"]) == ("crlf", "가 나", "")
 
 
 def test_주기확인():
@@ -95,6 +118,15 @@ def test_스킬_예약_도구는_MCP_로_쓰고_대화_도구는_목록에_없�
     assert ctx["팀메모"] == "IF 는 JCR 기준" and ctx["스킬"] == [{"이름": "impact-factor", "설명": "IF 찾을 때"}]
     assert _도구(c, 토큰, "skill_get", 이름="impact-factor")["참고파일"] == ["ref.md"]
     assert _도구(c, 토큰, "skill_file", 이름="impact-factor", 파일="ref.md")["내용"] == "참고"
+    m.assistant.save_skill("도구스킬", "스크립트 있음", "scripts/go.py 를 실행", 파일={
+        "scripts/go.py": "print(1)", "form.xlsx": 이진표 + "AAEC", "ref.md": "참고"})
+    g = _도구(c, 토큰, "skill_get", 이름="도구스킬")
+    assert (g["참고파일"], g["스크립트"], g["기타파일"]) == (["ref.md"], ["scripts/go.py"], ["form.xlsx"])
+    assert "skill_run" in g["알림"]
+    assert "이진 파일" in _도구(c, 토큰, "skill_file", 이름="도구스킬", 파일="form.xlsx")["내용"]
+    b = _도구(c, 토큰, "skill_bundle", 이름="도구스킬")
+    assert b["파일"]["form.xlsx"] == {"base64": "AAEC"} and b["파일"]["scripts/go.py"] == "print(1)"
+    assert SKILL_읽기(b["파일"]["SKILL.md"])["본문"] == "scripts/go.py 를 실행"
     with pytest.raises(AssertionError, match="꺼진"):
         _도구(c, 토큰, "skill_get", 이름="꺼진것")
 
@@ -105,6 +137,10 @@ def test_스킬_예약_도구는_MCP_로_쓰고_대화_도구는_목록에_없�
 
     r = _도구(c, 토큰, "schedule_save", 이름="주간 검토", 할일="검토 필요 정리",
              주기={"종류": "매주", "요일": [0], "시각": "09:00"})["저장"]
+    assert r["고치기"]
+    r2 = _도구(c, 토큰, "schedule_save", id=r["id"], 이름="주간 검토2", 할일="검토 필요 정리",
+              주기={"종류": "매일", "시각": "08:30"}, 고치기=False)["저장"]
+    assert (r2["id"], r2["이름"], r2["주기"]["종류"], r2["고치기"]) == (r["id"], "주간 검토2", "매일", False)
     assert _도구(c, 토큰2, "schedule_list")["예약"] == []            # 남의 예약은 안 보인다
     with pytest.raises(AssertionError, match="없는 예약"):
         _도구(c, 토큰2, "schedule_delete", id=r["id"])
@@ -118,7 +154,7 @@ def test_스킬_예약_도구는_MCP_로_쓰고_대화_도구는_목록에_없�
         _도구(c, 토큰2, "agent_conv_get", id=cid)
     _도구(c, 토큰, "agent_sched_mark", id=r["id"], 때="2026-12-21 09:00")
     assert _도구(c, 토큰, "schedule_list")["예약"][0]["마지막실행"] == "2026-12-21 09:00"
-    assert _도구(c, 토큰, "schedule_delete", id=r["id"])["지움"] == "주간 검토"
+    assert _도구(c, 토큰, "schedule_delete", id=r["id"])["지움"] == "주간 검토2"
     assert "assistant_context" in _도구(c, 토큰, "guide")["설명서"]
 
 
@@ -142,9 +178,10 @@ def test_설정_화면에서_팀_메모와_스킬을_관리한다(web_client):
 
     글 = _올리기(c, "jcr.zip", _zip({"jcr/SKILL.md": SKILL.replace("impact-factor", "jcr-if"),
                                      "jcr/notes.txt": "메모", "jcr/run.sh": "rm -rf /"}))
-    assert "«jcr-if» 을 넣었습니다" in 글 and "참고 파일 1개" in 글
+    assert "«jcr-if» 을 넣었습니다" in 글 and "파일 2개 · 스크립트 1개" in 글
     s = m.assistant.skill("jcr-if")
-    assert s["파일"] == {"notes.txt": "메모"} and "run.sh" in s["출처"]
+    assert s["파일"] == {"notes.txt": "메모", "run.sh": "rm -rf /"} and "스크립트: run.sh" in s["출처"]
+    assert "스크립트</span>" in c.get(f"/admin/assistant?id={s['id']}")
     assert "바꿨" in _올리기(c, "SKILL.md", SKILL.replace("impact-factor", "jcr-if").encode())
     assert "description" in _올리기(c, "SKILL.md", b"---\nname: nodesc\n---\nbody")
 
