@@ -106,7 +106,7 @@ def test_거르개가_모든_블록에_걸리고_축도_좁힌다(판):
     줄머리 = "<th style='text-align:left'>소재</th>"
     assert "3명" in 전체 and 줄머리 in 전체
     공정 = 판.get(f"/dash/view?id={did}&dept=%EA%B3%B5%EC%A0%95")
-    assert "2명" in 공정 and 줄머리 not in 공정 and "거름: 부서=공정" in 공정
+    assert "2명" in 공정 and 줄머리 not in 공정 and "필터: 부서=공정" in 공정
 
 
 # --- 5. 누구인지 보기 -----------------------------------------------------------

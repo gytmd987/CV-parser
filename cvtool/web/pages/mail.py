@@ -80,11 +80,10 @@ def _발송조건칸(tpl: Template) -> str:
         )
     return (
         "<p class='bar' style='align-items:flex-start'>"
-        "<b style='padding-top:5px'>보내야 하는 때</b>"
+        "<b style='padding-top:5px'>발송 시점</b>"
         f"<span style='flex:1'>{''.join(줄)}</span></p>"
-        "<p class='muted' style='margin-top:-4px'>고른 상태가 된 사람 중에 이 메일을"
-        " 아직 못 받은 사람을 <b>메일 발송이력</b> 화면에서 찾아 줍니다."
-        " 안 골라도 됩니다 — 그러면 찾지 않습니다. 보내는 것은 늘 사람이 누릅니다.</p>"
+        "<p class='muted' style='margin-top:-4px'>선택한 상태가 된 지원자 중 이 메일을 받지 않은 사람을"
+        " <b>내 업무</b>와 <b>발송 내역</b>에 표시합니다. 자동 발송되지는 않습니다.</p>"
     )
 
 
@@ -157,32 +156,25 @@ def _mail_page(me: User, error: str = "", msg: str = "") -> bytes:
         )
     elif 빠진것:
         설정경고 = (
-            f"<div class='warn'>메일 설정이 비어 있어 보낼 수 없습니다: "
-            f"<b>{html.escape(', '.join(빠진것))}</b> — <code>.env</code> 를 확인하세요.</div>"
+            f"<div class='warn'>메일 설정이 완료되지 않아 발송할 수 없습니다. "
+            f"<code>.env</code>에서 <b>{html.escape(', '.join(빠진것))}</b> 항목을 확인하세요.</div>"
         )
-    설정경고 += (
-        f"<p class='muted'>발송 구현: <b>{html.escape(mailapi.IMPL_NAME)}</b>"
-        + ("" if getattr(mailapi, "LOCAL", False) else
-           " · 서버에 맞춘 구현을 쓰려면 <code>cvtool/clients/mail_local.py</code> 로 두세요"
-           " (git 이 건드리지 않습니다)")
-        + "</p>"
-    )
 
     탈락배지 = "<span class='pill p-미분류'>탈락 메일</span>"
     rows = "".join(
         f"<tr><td><a href='/mail/template?id={t.id}'>{html.escape(t.이름)}</a></td>"
         f"<td>{탈락배지 if t.탈락메일 else ''}"
         + ("<span class='pill p-내부'>내부</span>" if t.내부 else "")
-        + ("<span class='muted' title='보낼 때 지원자 자료가 함께 붙습니다'>"
+        + ("<span class='muted' title='발송 시 지원자 자료가 첨부됩니다'>"
            " 지원자 자료</span>" if t.지원자자료 else "")
         + "</td>"
         f"<td title='{html.escape(t.제목)}'>{html.escape(t.제목)}</td>"
         f"<td class='muted'>{html.escape(t.참조)}</td>"
         f"<td class='muted'>{len(mailing.attachments(t.id)) or ''}</td>"
         f"<td class='muted'>{html.escape(t.수정일시)}</td>"
-        f"<td><a class='btn sec' href='/mail/test?id={t.id}'>확인·시험 발송</a></td></tr>"
+        f"<td><a class='btn sec' href='/mail/test?id={t.id}'>미리 보기 · 테스트 발송</a></td></tr>"
         for t in templates
-    ) or "<tr><td colspan='7' class='muted'>아직 만든 템플릿이 없습니다.</td></tr>"
+    ) or "<tr><td colspan='7' class='muted'>템플릿이 없습니다. 위에서 새로 만들어 보세요.</td></tr>"
 
     알림 = _알림(msg=msg)
     오류 = _알림(err=error)
@@ -199,14 +191,13 @@ def _mail_page(me: User, error: str = "", msg: str = "") -> bytes:
         " 지원자에게</label>"
         "<label class='rt-lbl'><input type='radio' name='to' value='내부'>"
         " 내부에 (면접관 등)</label>"
-        "<span class='muted'>내부로 보내는 메일도 그 지원자 이력에 남습니다. "
-        "받는 사람 주소는 보낼 때 작성창에서 적습니다.</span></p>"
+        "<span class='muted'>내부 메일은 발송할 때 받는 사람을 입력하며, 지원자 이력에도 기록됩니다.</span></p>"
         "<p><label><input type='checkbox' name='reject' value='1'> "
-        "<b>탈락 메일</b> — 이걸 보낸 지원자에게는 이후 어떤 메일도 보내지 않습니다</label></p>"
+        "<b>탈락 메일</b> <span class='muted'>이 메일을 받은 지원자에게는 이후 메일이 발송되지 않습니다</span></label></p>"
         "<button type='submit'>만들기</button>"
-        "<span class='muted'> 만든 뒤 편집 화면에서 제목·본문을 꾸미고 첨부를 붙입니다.</span>"
+        "<span class='muted'> 제목 · 본문 · 첨부는 다음 화면에서 작성합니다.</span>"
         "</form></div>"
-        f"<div class='card'><h2>템플릿 {len(templates)}개</h2><div class='scroll'>"
+        f"<div class='card'><h2>템플릿 <span class='muted'>{len(templates)}</span></h2><div class='scroll'>"
         "<table data-name='메일 템플릿'><tr><th>이름</th><th>구분</th><th>제목</th>"
         "<th>참조</th><th>첨부</th><th>수정</th><th></th></tr>" + rows + "</table></div>"
         "<p><a class='btn sec' href='/mail/log'>발송 내역</a></p></div>",
@@ -407,9 +398,9 @@ def _mail_template_page(tid: int, me: User, error: str = "", msg: str = "") -> b
         f" data-orig='{html.escape(tpl.이름)}' oninput='markDirty(this)'></label></p>"
         "<p><label>참조 (CC)<br><input type='text' name='cc'"
         f" value='{html.escape(tpl.참조)}' style='width:100%'"
-        " placeholder='team@회사.com, hr@회사.com — 쉼표나 세미콜론으로 구분'"
+        " placeholder='team@company.com, hr@company.com (쉼표로 구분)'"
         f" data-orig='{html.escape(tpl.참조)}' oninput='markDirty(this)'></label>"
-        "<br><span class='muted'>이 템플릿으로 보내는 모든 메일에 함께 들어갑니다.</span></p>"
+        "<br><span class='muted'>이 템플릿으로 발송하는 모든 메일에 참조로 들어갑니다.</span></p>"
         "<p><label>제목<br><input type='text' name='subject'"
         f" value='{html.escape(tpl.제목)}' style='width:100%'"
         " placeholder='예: [{{부서}}] 서류 전형 결과 안내'"
@@ -419,9 +410,8 @@ def _mail_template_page(tid: int, me: User, error: str = "", msg: str = "") -> b
         f"<div class='rt-bar rt-tablebar' id='rttablebar' hidden>{_표도구}</div>"
         f"<div class='rt-body' id='rtbody' contenteditable='true'>{tpl.본문}</div></div>"
         f"<input type='hidden' name='body' id='bodyfield' data-orig=''>"
-        + "<p class='muted'>자리표시자는 대부분 <b>표의 열 이름</b> 그대로입니다"
-        " (<code>{{한글_이름}}</code> <code>{{박사_학교}}</code>). "
-        "DB 에 없는데 쓸 수 있는 것은 아래 넷뿐이고, 보낼 때 이렇게 채워집니다:"
+        + "<p class='muted'>본문에 <code>{{열 이름}}</code>을 넣으면 지원자 정보로 바뀝니다"
+        " (예: <code>{{한글_이름}}</code> <code>{{박사_학교}}</code>). 그 밖에 사용할 수 있는 항목:"
         "<br>"
         + " · ".join(f"<code>{{{{{k}}}}}</code> = {html.escape(v)}"
                      for k, v in MAIL_VAR_NOTES.items())
@@ -432,8 +422,8 @@ def _mail_template_page(tid: int, me: User, error: str = "", msg: str = "") -> b
         "<label class='rt-lbl'><input type='radio' name='to' value='내부'"
         f"{' checked' if tpl.내부 else ''}> 내부에 (면접관 등)</label>"
         "<span class='muted'>"
-        + ("받는 사람 주소는 보낼 때 작성창에서 적습니다. 이력은 지원자별로 남습니다."
-           if tpl.내부 else "지원자 이메일 주소로 나갑니다.")
+        + ("받는 사람은 발송할 때 입력합니다. 지원자 이력에도 기록됩니다."
+           if tpl.내부 else "지원자 이메일 주소로 발송됩니다.")
         + "</span></p>"
         + _발송조건칸(tpl)
         + "<p class='bar'><b>함께 보낼 지원자 자료</b>"
@@ -441,33 +431,30 @@ def _mail_template_page(tid: int, me: User, error: str = "", msg: str = "") -> b
         f"{' checked' if tpl.CV첨부 else ''}> CV 원본</label>"
         "<label class='rt-lbl'><input type='checkbox' name='candattach' value='1'"
         f"{' checked' if tpl.지원자첨부 else ''}> 지원자 첨부파일</label>"
-        "<span class='muted'>사람마다 다른 파일이라 보낼 때 붙습니다. "
-        "작성창에서 그 자리에서 끌 수도 있습니다.</span></p>"
+        "<span class='muted'>지원자별 파일이 발송 시 자동으로 첨부됩니다. 작성 화면에서 뺄 수 있습니다.</span></p>"
         "<p><label><input type='checkbox' name='reject' value='1'"
-        f"{' checked' if tpl.탈락메일 else ''}> <b>탈락 메일</b> — 이걸 받은 지원자에게는"
-        " 이후 어떤 메일도 나가지 않습니다</label></p>"
+        f"{' checked' if tpl.탈락메일 else ''}> <b>탈락 메일</b> <span class='muted'>이 메일을 받은 지원자에게는"
+        " 이후 메일이 발송되지 않습니다</span></label></p>"
         "<p><button type='submit'>저장</button> "
-        f"<a class='btn sec' href='/mail/test?id={tpl.id}'>확인·시험 발송</a> "
+        f"<a class='btn sec' href='/mail/test?id={tpl.id}'>미리 보기 · 테스트 발송</a> "
         "<a class='btn sec' href='/mail'>목록</a></p></form>"
         "<form method='post' action='/mail/template/delete' style='margin-top:10px'"
-        " onsubmit=\"return confirm('이 템플릿을 지웁니다. 이미 보낸 기록은 남습니다.')\">"
+        " onsubmit=\"return confirm('이 템플릿을 삭제합니다. 발송 기록은 유지됩니다.')\">"
         f"<input type='hidden' name='id' value='{tpl.id}'>"
         "<button class='danger'>템플릿 삭제</button>"
-        "<span class='muted'> 발송 기록은 남습니다 — 누구에게 뭘 보냈는지는 기록입니다.</span>"
+        "<span class='muted'> 삭제해도 발송 기록은 유지됩니다.</span>"
         "</form></div>"
 
         + "<div class='card'><h2>첨부파일</h2>"
         "<form method='post' action='/mail/attachment/add' enctype='multipart/form-data'>"
         f"<input type='hidden' name='template' value='{tpl.id}'>"
         "<input type='file' name='files' multiple>"
-        "<button type='submit'>붙이기</button>"
-        "<span class='muted'> 이 템플릿으로 보내는 모든 메일에 함께 갑니다. "
-        "한 개 10MB 까지.</span></form>"
+        "<button type='submit'>첨부</button>"
+        "<span class='muted'> 이 템플릿으로 발송하는 모든 메일에 첨부됩니다 (파일당 최대 10MB).</span></form>"
         "<div class='scroll' style='margin-top:10px'><table data-name='첨부파일'>"
-        "<tr><th>파일</th><th>크기</th><th>붙인 일시</th><th></th></tr>"
+        "<tr><th>파일</th><th>크기</th><th>첨부 일시</th><th></th></tr>"
         + 첨부행 + "</table></div>"
-        "<p class='muted'>본문에 넣는 그림은 <b>그림</b> 단추를 쓰세요(2MB 까지). "
-        "큰 파일은 여기에 붙입니다.</p></div>"
+        "<p class='muted'>본문 이미지는 편집기의 <b>그림</b> 버튼으로 넣으세요 (최대 2MB).</p></div>"
         + 그림카드
         + f"<script>window.템플릿ID = {tpl.id};"
         f"window.자리표시자 = {변수JSON};window.자리표시자설명 = {설명JSON};"
@@ -481,12 +468,9 @@ f"{_MAIL_JS}</script>",
 
 #: 본문 그림을 메일에 어떻게 실을지 — 화면에 그대로 적는다.
 IMAGE_MODE_NOTE = {
-    "본문": "본문에 그림을 박아 보냅니다. 메일 API 나 받는 쪽이 그림을 "
-          "어디로 옮기는지 우리가 관여할 수 없습니다.",
-    "본문+첨부": "본문에 박고 <b>같은 파일을 첨부로도</b> 보냅니다. 본문 그림이 "
-              "나중에 깨져도 받은 사람 손에 파일은 남습니다. (권장)",
-    "첨부만": "본문에서 그림을 빼고 첨부로만 보냅니다. 본문이 가볍고 깨질 그림이 "
-           "아예 없습니다.",
+    "본문": "본문에만 이미지를 넣습니다. 받는 쪽 환경에 따라 보이지 않을 수 있습니다.",
+    "본문+첨부": "본문에 넣고 같은 파일을 첨부로도 보냅니다. 본문 이미지가 깨져도 첨부는 남습니다. (권장)",
+    "첨부만": "본문에서 이미지를 빼고 첨부파일로만 보냅니다.",
 }
 
 
@@ -536,20 +520,15 @@ def _mail_image_card(tpl) -> str:
     )
     return (
         "<div class='card'><h2>본문 그림</h2>"
-        "<p class='muted'>그림 원본은 <b>이 시스템에 파일로</b> 보관됩니다. "
-        "본문에는 짧은 참조만 들어가므로, 본문을 아무리 고쳐도 원본은 상하지 "
-        "않습니다. 메일에 어떻게 실을지만 고르면 됩니다.</p>"
+        "<p class='muted'>이미지 원본은 시스템에 따로 보관되므로 본문을 수정해도 손상되지 않습니다. "
+        "메일에 넣는 방식만 선택하세요.</p>"
         f"<div style='margin:8px 0 12px'>{고르기}</div>"
-        "<p class='muted'>고른 뒤 위 <b>저장</b> 을 누르세요.</p>"
+        "<p class='muted'>선택한 뒤 위의 <b>저장</b>을 눌러 주세요.</p>"
         "<div class='scroll'><table data-name='본문 그림'>"
         "<tr><th style='width:90px'>미리보기</th><th>파일</th><th>크기</th>"
         "<th>원본</th><th>올린 일시</th><th></th></tr>" + 행 + "</table></div>"
-        "<div class='warn' style='margin-top:8px'>메일 프로그램(특히 Outlook)은 "
-        "<b>본문에 박은 그림을 막거나 주소로 바꿔</b> 두는 일이 있습니다. "
-        "그 주소가 나중에 없어지면 <b>예전에 보낸 메일의 그림이 깨집니다.</b> "
-        "우리가 어쩌지 못하는 구간이라, 꼭 봐야 하는 그림이면 "
-        "<b>본문+첨부</b> 나 <b>첨부만</b> 으로 두세요 — 첨부는 메일 안에 "
-        "남으므로 사라지지 않습니다.</div></div>"
+        "<div class='warn' style='margin-top:8px'>Outlook 등 일부 메일 프로그램은 본문 이미지를 차단하거나 "
+        "링크로 바꿀 수 있습니다. 반드시 보여야 하는 이미지는 <b>본문+첨부</b> 또는 <b>첨부만</b>을 선택하세요.</div></div>"
     )
 
 
@@ -610,8 +589,8 @@ def _mail_compose_page(ids: list[str], tid: int, me: User, 뒤로: str = "/",
     오류 = _알림(err=error)
 
     if not ids:
-        return _page("메일 보내기", 오류 + "<div class='card'><h2>고른 사람이 없습니다</h2>"
-                     "<p class='muted'>표에서 보낼 사람을 체크한 뒤 다시 누르세요.</p>"
+        return _page("메일 보내기", 오류 + "<div class='card'><h2>선택한 지원자가 없습니다</h2>"
+                     "<p class='muted'>목록에서 받을 지원자를 선택한 뒤 다시 시도하세요.</p>"
                      f"<p>{돌아가기}</p></div>", me=me)
 
     숨김 = "".join(
@@ -629,18 +608,16 @@ def _mail_compose_page(ids: list[str], tid: int, me: User, 뒤로: str = "/",
             + (" <span class='pill p-내부'>내부</span>" if t.내부 else "")
             + f" <span class='muted'>{html.escape(t.제목)}</span></label>"
             for i, t in enumerate(templates)
-        ) or "<p class='muted'>만들어 둔 템플릿이 없습니다.</p>"
+        ) or "<p class='muted'>템플릿이 없습니다.</p>"
         return _page(
             "메일 보내기",
             오류
-            + f"<div class='card'><h2>고른 사람 {고른수}명</h2>"
-            "<p class='muted'>보낼 템플릿을 고르세요. 다음 화면에서 "
-            "<b>한 통씩 작성창을 열어</b> 확인하고 보냅니다.</p>"
+            + f"<div class='card'><h2>템플릿 선택 <span class='muted'>받는 사람 {고른수}명</span></h2>"
+            "<p class='muted'>다음 화면에서 지원자별로 내용을 확인하고 발송합니다.</p>"
             "<form method='post' action='/mail/compose'>" + 숨김 + 고르기
-            + "<p><button type='submit'>다음 — 보낼 목록</button> "
+            + "<p><button type='submit'>다음</button> "
             + 돌아가기 + "</p></form>"
-            + ("<p class='muted'><a href='/mail'>메일 탭</a>에서 템플릿을 "
-               "만들고 고칠 수 있습니다.</p>")
+            + ("<p class='muted'>템플릿은 <a href='/mail'>메일</a>에서 관리합니다.</p>")
             + "</div>",
             me=me,
         )
@@ -650,19 +627,19 @@ def _mail_compose_page(ids: list[str], tid: int, me: User, 뒤로: str = "/",
     def 줄(x: dict) -> str:
         cid = x["cid"]
         주소 = (html.escape(x["받는사람"]) if x["받는사람"]
-              else "<span class='muted'>작성창에서 입력</span>")
+              else "<span class='muted'>작성 시 입력</span>")
         빈 = x.get("빈칸") or []
         빈칸 = (f"<span class='flag' title='{html.escape(', '.join(빈))}'>"
               f"빈 항목 {len(빈)}개</span>" if 빈 else "")
         열기 = (f"<button type='button' class='sec tiny'"
-              f" onclick=\"작성창({tpl.id}, '{html.escape(cid)}')\">작성창 열기</button>")
+              f" onclick=\"작성창({tpl.id}, '{html.escape(cid)}')\">작성하기</button>")
         return (f"<tr data-cid='{html.escape(cid)}'>"
                 f"<td>{html.escape(x['이름'])}</td><td>{주소}</td>"
-                f"<td class='보냄칸'><span class='muted'>보낼 수 있음</span> {빈칸}</td>"
+                f"<td class='보냄칸'><span class='muted'>발송 가능</span> {빈칸}</td>"
                 f"<td class='ctl'>{열기}</td></tr>")
 
     갈줄 = "".join(줄(x) for x in 갈사람) or (
-        "<tr><td colspan='4' class='muted'>보낼 수 있는 사람이 없습니다.</td></tr>")
+        "<tr><td colspan='4' class='muted'>발송 가능한 지원자가 없습니다.</td></tr>")
     막힌줄 = "".join(
         f"<tr class='dup'><td>{html.escape(x['이름'])}</td>"
         f"<td class='flag' title='{html.escape(x['막힘'])}'>"
@@ -673,7 +650,7 @@ def _mail_compose_page(ids: list[str], tid: int, me: User, 뒤로: str = "/",
     첨부 = mailing.attachments(tpl.id)
     딸림 = []
     if tpl.내부:
-        딸림.append("<b>내부 메일</b> — 받는 사람은 작성창에서 적습니다")
+        딸림.append("<b>내부 메일</b> (받는 사람은 작성 시 입력)")
     if tpl.cc():
         딸림.append("참조 <b>" + html.escape(", ".join(tpl.cc())) + "</b>")
     if 첨부:
@@ -688,17 +665,17 @@ def _mail_compose_page(ids: list[str], tid: int, me: User, 뒤로: str = "/",
     딸림칸 = f"<p class='muted'>{' · '.join(딸림)}</p>" if 딸림 else ""
 
     연습 = (
-        "<div class='warn'><b>테스트 모드</b> — 실제로 나가지 않고 "
-        "기록만 남습니다. 기록이 남으면 '이미 보냄' 으로 처리되니 주의하세요.</div>"
+        "<div class='warn'><b>테스트 모드</b> — 메일은 실제로 발송되지 않지만 "
+        "발송 기록은 남아 '발송 완료'로 처리됩니다.</div>"
         if settings.mail_dry_run else ""
     )
     탈락표시 = (
-        "<div class='warn'><b>이 템플릿은 탈락 메일입니다.</b> 보내고 나면 그 지원자에게는 "
-        "이후 어떤 메일도 보낼 수 없습니다.</div>" if tpl.탈락메일 else ""
+        "<div class='warn'><b>탈락 메일입니다.</b> 발송 후에는 해당 지원자에게 "
+        "더 이상 메일을 보낼 수 없습니다.</div>" if tpl.탈락메일 else ""
     )
     빠진것 = mailapi.missing_settings()
     설정경고 = (
-        f"<div class='warn'>메일 설정이 비어 있어 보낼 수 없습니다: "
+        f"<div class='warn'>메일 설정이 완료되지 않아 발송할 수 없습니다: "
         f"<b>{html.escape(', '.join(빠진것))}</b></div>"
         if 빠진것 and not settings.mail_dry_run else ""
     )
@@ -707,28 +684,26 @@ def _mail_compose_page(ids: list[str], tid: int, me: User, 뒤로: str = "/",
     한번에 = ""
     if can(me, "메일_발송") and 갈사람 and not tpl.내부:
         한번에 = (
-            "<details class='draft'><summary>한 번에 보내기 (예전 방식)</summary>"
+            "<details class='draft'><summary>일괄 발송</summary>"
             "<div style='margin-top:10px'>"
-            "<p class='muted'>작성창을 열지 않고 <b>템플릿 그대로</b> 한꺼번에 "
-            "보냅니다. 고칠 게 없을 때만 쓰세요.</p>"
+            "<p class='muted'>개별 확인 없이 템플릿 그대로 모두에게 발송합니다. "
+            "수정할 내용이 없을 때만 사용하세요.</p>"
             "<form method='post' action='/mail/send'"
-            " onsubmit=\"return window.confirm('정말 보냅니다. 되돌릴 수 없습니다.')\">"
+            " onsubmit=\"return window.confirm('메일을 발송합니다. 발송 후에는 취소할 수 없습니다.')\">"
             + 숨김
             + f"<input type='hidden' name='template' value='{tpl.id}'>"
-            "<p>보낼 인원수 <b>" + str(len(갈사람)) + "</b> 을 그대로 쳐 넣으세요: "
+            "<p>확인을 위해 발송 인원 <b>" + str(len(갈사람)) + "</b>을 입력하세요: "
             "<input type='text' name='confirm' style='width:80px'"
             " placeholder='숫자' autocomplete='off' required> "
-            "<button type='submit'>한 번에 보내기</button></p>"
-            "<p class='muted'>숫자를 직접 치게 하는 이유는 하나입니다 — "
-            "확인창은 안 읽고 누르지만 숫자는 화면을 봐야 칠 수 있습니다.</p>"
+            "<button type='submit'>일괄 발송</button></p>"
             "</form></div></details>"
         )
     elif tpl.내부 and 갈사람:
-        한번에 = ("<p class='muted'>내부 메일은 받는 사람을 한 통씩 적어야 해서 "
-                "한 번에 보내기가 없습니다.</p>")
+        한번에 = ("<p class='muted'>내부 메일은 받는 사람을 각각 입력해야 하므로 "
+                "일괄 발송을 지원하지 않습니다.</p>")
 
     못보냄 = ("" if can(me, "메일_발송") else
-            "<div class='warn'>메일 발송 권한이 없습니다. 보기만 됩니다.</div>")
+            "<div class='warn'>메일 발송 권한이 없어 조회만 할 수 있습니다.</div>")
 
     return _page(
         "메일 보내기",
@@ -736,25 +711,23 @@ def _mail_compose_page(ids: list[str], tid: int, me: User, 뒤로: str = "/",
         + f"<div class='card'><h2>{html.escape(tpl.이름)} "
         + ("<span class='pill p-내부'>내부</span> " if tpl.내부 else "")
         + f"<span class='muted'>{html.escape(tpl.제목)}</span></h2>" + 딸림칸
-        + f"<p class='muted'>고른 {고른수}명 중 <b>{len(갈사람)}명</b>에게 보낼 수 있고 "
-        f"<b>{len(막힌사람)}명</b>은 못 보냅니다.</p>"
+        + f"<p class='muted'>선택한 {고른수}명 중 <b>{len(갈사람)}명</b> 발송 가능"
+        + (f" · <b>{len(막힌사람)}명</b> 발송 불가" if 막힌사람 else "") + "</p>"
         "<p><form method='post' action='/mail/compose' style='display:inline'>"
-        + 숨김 + "<button class='sec'>다른 템플릿 고르기</button></form> "
+        + 숨김 + "<button class='sec'>템플릿 변경</button></form> "
         + 돌아가기
-        + f" <a class='btn sec' href='/mail/template?id={tpl.id}'>템플릿 고치기</a></p>"
+        + f" <a class='btn sec' href='/mail/template?id={tpl.id}'>템플릿 편집</a></p>"
         "</div>"
-        + f"<div class='card'><h2>보낼 목록 {len(갈사람)}명</h2>"
-        "<p class='muted'><b>작성창 열기</b>를 누르면 그 사람에게 나갈 메일이 "
-        "새 창으로 뜹니다. 거기서 받는 사람·제목·본문·첨부를 고치고 보내면 됩니다. "
-        "여러 줄을 눌러 창을 여러 개 띄워도 됩니다.</p>"
+        + f"<div class='card'><h2>받는 사람 <span class='muted'>{len(갈사람)}명</span></h2>"
+        "<p class='muted'><b>작성하기</b>를 누르면 새 창에서 메일 내용을 확인 · 수정한 뒤 발송할 수 있습니다.</p>"
         "<div class='scroll'><table data-name='보낼 목록' id='보낼목록'>"
         "<tr><th style='width:160px'>지원자</th><th style='width:240px'>받는 사람</th>"
         "<th>상태</th><th class='ctl' style='width:120px'></th></tr>"
         + 갈줄 + "</table></div>"
         + 한번에 + "</div>"
-        + (f"<div class='card'><h2>못 보내는 사람 {len(막힌사람)}명</h2>"
+        + (f"<div class='card'><h2>발송 불가 <span class='muted'>{len(막힌사람)}명</span></h2>"
            "<div class='scroll'><table data-name='못 보내는 사람'>"
-           "<tr><th>지원자</th><th>이유</th></tr>" + 막힌줄 + "</table></div></div>"
+           "<tr><th>지원자</th><th>사유</th></tr>" + 막힌줄 + "</table></div></div>"
            if 막힌사람 else "")
         + _COMPOSE_JS,
         me=me,
@@ -816,20 +789,20 @@ def _mail_draft_page(tid: int, cid: str, me: User, error: str = "",
     막힘 = mailing.blocked_reason(cid, tpl)
     경고 = [_알림(err=error)] if error else []
     if 막힘:
-        경고.append(f"<div class='warn'><b>보낼 수 없습니다.</b> {html.escape(막힘)}</div>")
+        경고.append(f"<div class='warn'><b>발송할 수 없습니다.</b> {html.escape(막힘)}</div>")
     if settings.mail_dry_run:
-        경고.append("<div class='warn'><b>테스트 모드</b> — 실제로 "
-                  "나가지 않고 기록만 남습니다.</div>")
+        경고.append("<div class='warn'><b>테스트 모드</b> — 메일은 실제로 "
+                  "발송되지 않고 기록만 남습니다.</div>")
     if tpl.탈락메일:
-        경고.append("<div class='warn'><b>탈락 메일입니다.</b> 보내고 나면 이 지원자에게는 "
-                  "이후 어떤 메일도 보낼 수 없습니다.</div>")
+        경고.append("<div class='warn'><b>탈락 메일입니다.</b> 발송 후에는 이 지원자에게 "
+                  "더 이상 메일을 보낼 수 없습니다.</div>")
     빠진것 = mailapi.missing_settings()
     if 빠진것 and not settings.mail_dry_run:
-        경고.append("<div class='warn'>메일 설정이 비어 있어 보낼 수 없습니다: "
+        경고.append("<div class='warn'>메일 설정이 완료되지 않아 발송할 수 없습니다: "
                   f"<b>{html.escape(', '.join(빠진것))}</b></div>")
     if 빈칸:
-        경고.append("<div class='warn'>값이 없는 자리표시자가 있어 그 자리가 "
-                  f"<b>빈 채로</b> 나갑니다: {html.escape(', '.join(빈칸))}</div>")
+        경고.append("<div class='warn'>다음 항목은 값이 없어 빈칸으로 발송됩니다: "
+                  f"<b>{html.escape(', '.join(빈칸))}</b></div>")
 
     # 첨부 — 템플릿 것은 고정, 지원자 자료는 여기서 켜고 끈다
     템플릿첨부 = mailing.attachments(tpl.id)
@@ -857,11 +830,11 @@ def _mail_draft_page(tid: int, cid: str, me: User, error: str = "",
     몸 = (
         "".join(경고)
         + "<div class='card'>"
-        f"<h2>메일 쓰기 <span class='muted'>{html.escape(이름)}</span> "
+        f"<h2>메일 작성 <span class='muted'>{html.escape(이름)}</span> "
         + ("<span class='pill p-내부'>내부</span>" if tpl.내부 else "")
         + "</h2>"
         f"<p class='muted'>템플릿 <b>{html.escape(tpl.이름)}</b> · "
-        f"고친 내용 그대로 나가고, 그대로 기록에 남습니다.</p>"
+        f"수정한 내용 그대로 발송되고 기록됩니다.</p>"
         "<form method='post' action='/mail/send/one' id='쓰기폼'>"
         f"<input type='hidden' name='tpl' value='{tpl.id}'>"
         f"<input type='hidden' name='id' value='{html.escape(cid)}'>"
@@ -869,19 +842,19 @@ def _mail_draft_page(tid: int, cid: str, me: User, error: str = "",
         "<p><label class='rt-lbl' style='width:70px'>받는 사람</label>"
         f"<input type='text' name='to' value='{html.escape(받는사람)}'"
         " list='최근주소' style='width:calc(100% - 90px)'"
-        + (" placeholder='면접관 주소를 적으세요 (쉼표로 여러 명)'" if tpl.내부 else "")
+        + (" placeholder='받는 사람 주소 (여러 명은 쉼표로 구분)'" if tpl.내부 else "")
         + " required></p>"
         f"<datalist id='최근주소'>{제안}</datalist>"
         "<p><label class='rt-lbl' style='width:70px'>참조</label>"
         f"<input type='text' name='cc' value='{html.escape(참조)}'"
-        " style='width:calc(100% - 90px)' placeholder='없으면 비워 두세요'></p>"
+        " style='width:calc(100% - 90px)' placeholder='선택 입력'></p>"
         "<p><label class='rt-lbl' style='width:70px'>제목</label>"
         f"<input type='text' name='subject' value='{html.escape(제목)}'"
         " style='width:calc(100% - 90px)' required></p>"
         "<p class='muted' style='margin-bottom:4px'>본문</p>"
         + 본문칸
         + "<div class='bar' style='margin-top:12px'>"
-        "<b>지원자 자료 붙이기</b>"
+        "<b>지원자 자료 첨부</b>"
         "<label class='rt-lbl'><input type='checkbox' name='cv' value='1'"
         + (" checked" if CV켬 else "") + (" disabled" if not 있는CV else "")
         + " onchange='this.form.submit()'> CV 원본"
@@ -891,8 +864,8 @@ def _mail_draft_page(tid: int, cid: str, me: User, error: str = "",
         + " onchange='this.form.submit()'> 지원자 첨부파일"
         + (f" <span class='muted'>({있는첨부}개)</span>" if 있는첨부
            else " <span class='muted'>(없음)</span>") + "</label>"
-        "<span class='muted'>체크를 바꾸면 첨부 목록이 다시 계산됩니다</span></div>"
-        f"<p class='muted' style='margin-top:8px'>붙어서 나갈 파일 "
+        "</div>"
+        f"<p class='muted' style='margin-top:8px'>첨부파일 "
         f"<b>{len(붙는것)}개</b> · 합계 {합 / 1024:.0f}KB</p>"
         f"<ul class='muted' style='margin:0 0 12px 18px'>{첨부줄}</ul>"
         "<p>"
@@ -903,7 +876,7 @@ def _mail_draft_page(tid: int, cid: str, me: User, error: str = "",
         "</p></form></div>"
         + _DRAFT_JS
     )
-    return _page(f"메일 쓰기 — {이름}", 몸, nav=False)
+    return _page(f"메일 작성 — {이름}", 몸, nav=False)
 
 
 #: 작성창 안에서 도는 것. 본문을 숨은 칸에 옮겨 담고, 보낸 뒤 부모 목록을 고친다.
@@ -913,10 +886,10 @@ _DRAFT_JS = '\n<script>' + _정적JS("draft.js") + '</script>'
 def _mail_sent_window(cid: str, 이름: str, 글: str) -> bytes:
     """작성창에서 보내고 난 뒤. 부모 목록을 고쳐 놓고 창을 닫는다."""
     return (
-        "<!doctype html><meta charset='utf-8'><title>보냈습니다</title>"
+        "<!doctype html><meta charset='utf-8'><title>발송 완료</title>"
         "<body style=\"font:14px system-ui;padding:24px\">"
         f"<p><b>{html.escape(이름)}</b> — {html.escape(글)}</p>"
-        "<p style='color:#6b7280'>이 창은 곧 닫힙니다.</p>"
+        "<p style='color:#707070'>잠시 후 창이 닫힙니다.</p>"
         "<script>"
         "try{ if(window.opener && !window.opener.closed && window.opener.보냄표시)"
         f"     window.opener.보냄표시('{html.escape(cid)}', '보냄'); }}catch(e){{}}"
@@ -951,15 +924,14 @@ def _mail_request_preview(tpl) -> str:
         )
     )
     return (
-        "<div class='card'><h2>보낼 요청 내용</h2>"
-        "<p class='muted'>사내 API 명세와 이 내용을 맞춰 보세요. 필드 이름이나 인증 방식이"
-        " 다르면 <code>cvtool/clients/mail.py</code> 의 <code>build_payload()</code> 만"
-        " 고치면 됩니다.</p>"
+        "<div class='card'><h2>API 요청 내용</h2>"
+        "<p class='muted'>사내 메일 API 명세와 비교해 보세요. 형식이 다르면"
+        " <code>cvtool/clients/mail.py</code>의 <code>build_payload()</code>를 수정하면 됩니다.</p>"
         f"<table style='margin-bottom:12px'>{설정}</table>"
         "<p><b>POST</b> <code>" + html.escape(결과.요청URL or "(URL 이 비어 있음)") + "</code></p>"
         "<p><b>헤더</b> <code>Content-Type: application/json; charset=utf-8</code><br>"
         "<code>Authorization: Bearer &lt;MAIL_API_TOKEN&gt;</code></p>"
-        "<p><b>본문</b> (JSON 을 문자열로 직렬화해 그대로 보냅니다)</p>"
+        "<p><b>본문</b> (JSON)</p>"
         f"<pre style='white-space:pre-wrap;word-break:break-all;background:#f6f7f9;"
         f"border:1px solid var(--line);border-radius:6px;padding:12px;font-size:12px'>"
         f"{html.escape(본문)}</pre></div>"
@@ -1002,51 +974,46 @@ def _mail_test_page(tid: int, me: User, error: str = "", msg: str = "",
     알림 = _알림(msg=msg)
     오류 = _알림(err=error)
     연습 = (
-        "<div class='warn'><b>테스트 모드</b> — 실제로 나가지 "
+        "<div class='warn'><b>테스트 모드</b> — 메일이 실제로 발송되지 "
         "않습니다.</div>" if settings.mail_dry_run else ""
     )
     탈락표시 = (
-        "<div class='warn'><b>이 템플릿은 탈락 메일입니다.</b> 보내고 나면 그 "
-        "지원자에게는 이후 어떤 메일도 보낼 수 없습니다.</div>"
+        "<div class='warn'><b>탈락 메일입니다.</b> 발송 후에는 해당 "
+        "지원자에게 더 이상 메일을 보낼 수 없습니다.</div>"
         if tpl.탈락메일 else ""
     )
     시험 = (
-        "<div class='card'><h2>시험 발송</h2>"
+        "<div class='card'><h2>테스트 발송</h2>"
         "<form method='post' action='/mail/test' style='display:flex;gap:8px;flex-wrap:wrap'>"
         f"<input type='hidden' name='id' value='{tpl.id}'>"
-        "<input type='text' name='to' placeholder='내 주소를 넣으세요' required"
+        "<input type='text' name='to' placeholder='받을 이메일 주소' required"
         " style='width:280px'>"
-        "<button type='submit'>이 주소로 한 통 보내보기</button></form>"
-        "<p class='muted'>지원자에게는 가지 않고 <b>발송 기록도 남지 않습니다.</b> "
-        "설정이 맞는지 먼저 이걸로 확인하세요. "
-        + ("지금은 테스트 모드라 실제로 나가지 않고 요청 내용만 보여줍니다."
+        "<button type='submit'>테스트 메일 보내기</button></form>"
+        "<p class='muted'>입력한 주소로만 발송되며 발송 기록에는 남지 않습니다. "
+        + ("테스트 모드에서는 실제로 발송하지 않고 요청 내용만 확인합니다."
            if settings.mail_dry_run else
-           "<b>지금은 실제로 나갑니다.</b>")
-        + f" <a href='/mail/test?id={tpl.id}&peek=1'>보낼 요청 내용 보기</a></p></div>"
+           "<b>실제로 발송됩니다.</b>")
+        + f" <a href='/mail/test?id={tpl.id}&peek=1'>API 요청 내용 보기</a></p></div>"
         if can(me, "메일_발송") else ""
     )
     점검 = _mail_request_preview(tpl) if peek else ""
     미리 = (
-        f"<div class='card'><h2>보기용 미리보기</h2>"
+        f"<div class='card'><h2>미리 보기</h2>"
         f"<p class='muted'>제목: {html.escape(제목미리)}</p>"
         + (f"<div class='mailbody'>{본문미리}</div>" if tpl.html
            else f"<pre class='rubric'>{html.escape(본문미리)}</pre>")
-        + "<p class='muted'>실제 값이 아니라 <b>(예시)</b> 로 채운 화면입니다. "
-        "누구에게 무엇이 나가는지는 보낼 때 하나씩 확인합니다.</p></div>"
+        + "<p class='muted'>예시 값으로 채운 화면입니다. 실제 내용은 발송할 때 지원자별로 확인할 수 있습니다.</p></div>"
     )
     return _page(
-        f"{tpl.이름} 확인",
+        f"{tpl.이름} 미리 보기",
         알림 + 오류 + 연습 + 탈락표시
         + f"<div class='card'><h2>{html.escape(tpl.이름)} "
         f"<span class='muted'>{html.escape(tpl.제목)}</span></h2>" + 딸림칸
-        + ("<p class='flag'>값이 빈 자리표시자: "
+        + ("<p class='flag'>값이 없는 항목: "
            + html.escape(", ".join(빈칸)) + "</p>" if 빈칸 else "")
-        + "<div class='warn'><b>여기서는 실제 지원자에게 못 보냅니다.</b> "
-        "보낼 사람은 <a href='/'>지원자 목록</a> 이나 "
-        "<a href='/recruit'>채용 현황</a> 에서 고릅니다 — 거기서는 "
-        "<b>누가 서류 합격인지 보면서</b> 고를 수 있습니다. "
-        "표에서 체크한 뒤 <b>선택한 사람에게 메일</b> 을 누르세요.</div>"
-        + f"<p><a class='btn sec' href='/mail/template?id={tpl.id}'>템플릿 고치기</a> "
+        + "<p class='muted'>지원자에게 보내려면 <a href='/'>지원자 목록</a>이나 "
+        "<a href='/recruit'>채용 현황</a>에서 받는 사람을 선택한 뒤 <b>메일 보내기</b>를 누르세요.</p>"
+        + f"<p><a class='btn sec' href='/mail/template?id={tpl.id}'>템플릿 편집</a> "
         "<a class='btn sec' href='/mail'>목록</a></p></div>"
         + 시험 + 점검 + 미리,
         me=me,
@@ -1075,8 +1042,7 @@ def _mail_log_page(me: User, tid: int = 0, 연도: str = "") -> bytes:
     # -- 템플릿 고르는 단추 줄 -------------------------------------------------
     def 단추(라벨: str, 주소: str, 켜짐: bool, 안보낸: int = 0) -> str:
         배지 = f" <span class='pill p-안본것'>{안보낸}</span>" if 안보낸 else ""
-        켬 = " style='border-color:var(--accent);color:var(--accent);font-weight:700'" if 켜짐 else ""
-        return f"<a class='btn sec' href='{주소}'{켬}>{html.escape(라벨)}{배지}</a> "
+        return f"<a class='btn sec seg{' on' if 켜짐 else ''}' href='{주소}'>{html.escape(라벨)}{배지}</a> "
 
     고르기 = 단추("전체", "/mail/log", tid == 0, sum(안보낸수.values()))
     고르기 += "".join(
@@ -1089,12 +1055,11 @@ def _mail_log_page(me: User, tid: int = 0, 연도: str = "") -> bytes:
     if tpl is not None:
         if not tpl.조건들:
             빠진것 = (
-                "<div class='card'><h2>보내야 하는 때가 안 정해져 있습니다</h2>"
-                "<p class='muted'>이 템플릿을 <b>어떤 채용 상태일 때</b> 보내는지"
-                " 정해 두면, 그 상태가 된 사람 중에 아직 못 받은 사람을 여기서"
-                " 찾아 드립니다.</p>"
+                "<div class='card'><h2>발송 시점이 설정되지 않았습니다</h2>"
+                "<p class='muted'>템플릿에 발송 시점(채용 상태)을 설정하면"
+                " 해당 상태인데 아직 메일을 받지 않은 지원자를 이곳에 보여 드립니다.</p>"
                 f"<p><a class='btn sec' href='/mail/template?id={tpl.id}'>"
-                "템플릿 편집으로</a></p></div>"
+                "발송 시점 설정하기</a></p></div>"
             )
         else:
             남은것 = _안보낸것(tpl, me)
@@ -1107,18 +1072,16 @@ def _mail_log_page(me: User, tid: int = 0, 연도: str = "") -> bytes:
             연도고르기 = (
                 "<p style='display:flex;flex-wrap:wrap;gap:4px 0'>입사 목표 연도: "
                 + "".join(
-                    f"<a class='btn sec' href='/mail/log?tpl={tpl.id}"
-                    + (f"&ry={y}" if y else "") + "'"
-                    + (" style='border-color:var(--accent);color:var(--accent);font-weight:700'"
-                       if y == 연도 else "") + f">{y or '전체'}</a> "
+                    f"<a class='btn sec seg{' on' if y == 연도 else ''}' href='/mail/log?tpl={tpl.id}"
+                    + (f"&ry={y}" if y else "") + "'" + f">{y or '전체'}</a> "
                     for y in ["", *있는연도])
                 + "</p>" if len(있는연도) > 1 or 연도 else "")
             조건표시 = " · ".join(html.escape(c) for c in tpl.조건들)
             if not 남은것:
                 빠진것 = (
-                    "<div class='card'><h2>빠진 사람 없습니다</h2>" + 연도고르기 +
-                    f"<p class='muted'>보내야 하는 때: <b>{조건표시}</b> — "
-                    "여기 해당하는 사람은 모두 이 메일을 받았습니다.</p></div>"
+                    "<div class='card'><h2>미발송 지원자가 없습니다</h2>" + 연도고르기 +
+                    f"<p class='muted'>발송 시점: <b>{조건표시}</b> · "
+                    "해당하는 지원자 모두 이 메일을 받았습니다.</p></div>"
                 )
             else:
                 줄 = "".join(
@@ -1134,23 +1097,21 @@ def _mail_log_page(me: User, tid: int = 0, 연도: str = "") -> bytes:
                 )
                 빠진것 = (
                     "<div class='card'>"
-                    f"<h2>안 보낸 사람 <span class='pill p-안본것'>{len(남은것)}</span></h2>"
+                    f"<h2>미발송 지원자 <span class='pill p-안본것'>{len(남은것)}</span></h2>"
                     + 연도고르기 +
-                    f"<p class='muted'>보내야 하는 때: <b>{조건표시}</b>. "
-                    "지금 이 상태인데 이 메일을 아직 못 받은 사람입니다. "
-                    "이미 받은 사람과 탈락 메일을 받은 사람은 빠져 있습니다.</p>"
+                    f"<p class='muted'>발송 시점: <b>{조건표시}</b> · "
+                    "해당 상태이지만 아직 이 메일을 받지 않은 지원자입니다 (탈락 메일 수신자 제외).</p>"
                     "<form method='post' action='/mail/compose'>"
                     f"<input type='hidden' name='template' value='{tpl.id}'>"
                     f"<input type='hidden' name='back' value='/mail/log?tpl={tpl.id}'>"
                     "<div class='scroll'><table data-name='안 보낸 사람'>"
-                    "<tr><th>지원자</th><th>지금 상태</th><th>입사 목표 연도</th>"
+                    "<tr><th>지원자</th><th>현재 상태</th><th>입사 목표 연도</th>"
                     "<th>채용 시작</th><th></th></tr>"
                     + 줄 + "</table></div>"
-                    + ("<p><button type='submit'>고른 사람에게 이 메일 쓰기</button>"
-                       "<span class='muted'> 한 통씩 작성창이 떠서 확인하고 보냅니다."
-                       " 여기서 바로 나가지 않습니다.</span></p>"
+                    + ("<p><button type='submit'>선택한 지원자에게 메일 작성</button>"
+                       "<span class='muted'> 다음 화면에서 지원자별로 확인한 뒤 발송합니다.</span></p>"
                        if can(me, "메일_발송") else
-                       "<p class='muted'>메일 발송 권한이 있는 사람이 보낼 수 있습니다.</p>")
+                       "<p class='muted'>메일 발송 권한이 필요합니다.</p>")
                     + "</form></div>"
                 )
 
@@ -1171,18 +1132,17 @@ def _mail_log_page(me: User, tid: int = 0, 연도: str = "") -> bytes:
         f"{html.escape(r['오류'] or '')}</td>"
         f"<td class='muted'>{html.escape(r['보낸이'])}</td></tr>"
         for r in 기록
-    ) or "<tr><td colspan='8' class='muted'>보낸 메일이 없습니다.</td></tr>"
+    ) or "<tr><td colspan='8' class='muted'>발송 기록이 없습니다.</td></tr>"
 
-    제목 = f"{tpl.이름} 발송 이력" if tpl else "메일 발송 이력"
+    제목 = f"{tpl.이름} 발송 내역" if tpl else "발송 내역"
     return _page(
         제목,
         "<div class='card'><h2>템플릿</h2>"
         f"<p style='display:flex;flex-wrap:wrap;gap:4px 0'>{고르기}</p>"
-        "<p class='muted'>숫자는 <b>보냈어야 하는데 안 보낸 사람 수</b>입니다."
-        " 템플릿 편집에서 &lt;보내야 하는 때&gt;를 정한 것만 셉니다.</p>"
+        "<p class='muted'>숫자는 발송 시점이 지났는데 아직 메일을 받지 않은 지원자 수입니다.</p>"
         "<p><a class='btn sec' href='/mail'>템플릿 목록</a></p></div>"
         + 빠진것
-        + f"<div class='card'><h2>보낸 기록 <span class='muted'>총 "
+        + f"<div class='card'><h2>발송 기록 <span class='muted'>총 "
         f"{mailing.count(tid)}건</span></h2>"
         "<div class='scroll'><table data-name='메일 발송 이력'>"
         "<tr><th>보낸 일시</th><th>지원자</th><th>받는 주소</th><th>구분</th>"
@@ -1359,7 +1319,7 @@ def post_mail_template_save(self, me, path):
             ("CV 첨부", "Y" if 옛.CV첨부 else "", "Y" if 새것.CV첨부 else ""),
             ("지원자 첨부", "Y" if 옛.지원자첨부 else "",
              "Y" if 새것.지원자첨부 else ""),
-            ("보내야 하는 때", ", ".join(옛.조건들), ", ".join(새것.조건들)),
+            ("발송 시점", ", ".join(옛.조건들), ", ".join(새것.조건들)),
         )
         if 옛값 != 새값
     ]

@@ -48,17 +48,16 @@ from ..multipart import parse_multipart
 
 def _시작하기(me: User) -> str:
     """지원자가 한 명도 없을 때 — 무엇부터 하면 되는지 세 걸음으로."""
-    올리기 = ("<a class='btn' href='/upload'>CV 올리러 가기</a>"
+    올리기 = ("<a class='btn' href='/upload'>지원자 등록하기</a>"
             if can(me, "지원자_등록") else "")
     return (
-        "<div class='onboard'><h2>처음이시군요. 이렇게 시작하면 돼요.</h2>"
+        "<div class='onboard'><h2>세 단계로 시작해 보세요</h2>"
         "<ol class='obsteps'>"
-        "<li><b>CV 올리기</b><span>오른쪽 위 <b>지원자 등록</b> 에서 PDF·워드 파일을 "
-        "올리면 이름·학력·논문이 자동으로 정리돼요.</span></li>"
-        "<li><b>검토 표시 확인</b><span>자동으로 읽다 헷갈린 곳에는 <span class='pill "
-        "p-검토필요'>검토</span> 가 붙어요. 열어서 맞는지만 봐 주세요.</span></li>"
-        "<li><b>채용 시작</b><span>이번에 볼 사람을 체크하고 <b>채용 시작</b> 을 누르면 "
-        "채용 현황에서 단계별로 관리할 수 있어요.</span></li></ol>"
+        "<li><b>CV 업로드</b><span>PDF · 워드 파일을 올리면 학력 · 경력 · 논문을 AI가 자동으로 정리합니다.</span></li>"
+        "<li><b>검토 항목 확인</b><span>AI가 확신하지 못한 항목에는 <span class='pill "
+        "p-검토필요'>검토</span> 표시가 붙습니다. 내용이 맞는지 확인해 주세요.</span></li>"
+        "<li><b>채용 시작</b><span>지원자를 선택하고 채용 시작을 누르면 "
+        "채용 현황에서 단계별로 관리할 수 있습니다.</span></li></ol>"
         f"<p>{올리기} <a class='btn sec' href='/help#start' data-help='start'>사용법 보기</a></p>"
         "</div>"
     )
@@ -75,8 +74,8 @@ def _dashboard(me: User, q: str = "", review_only: bool = False, 년도: str = "
     if 미분류:
         warns.append(
             f"<div class='warn'>분류되지 않은 학회·저널이 <b>{미분류}건</b> 있습니다. "
-            f"판별 전까지 해외 논문 열이 부정확할 수 있습니다. "
-            f"<a href='/venues'>지금 분류하기 →</a></div>"
+            f"분류 전까지 해외 논문 수가 정확하지 않을 수 있습니다. "
+            f"<a href='/venues'>분류하기 →</a></div>"
         )
     if 만료:
         warns.append(
@@ -115,8 +114,8 @@ def _dashboard(me: User, q: str = "", review_only: bool = False, 년도: str = "
         남은검토 = review.display(rec.검토_사유, 끝낸검토.get(cid, set()))
         배지 = ""
         if rec.검토_필요 == "Y" and 남은검토 and 남은검토 != review.DONE_MARK:
-            배지 += ("<span class='pill p-검토필요' title='자동으로 읽다 헷갈린 곳이 있어요 — "
-                   "열어서 확인해 주세요'>검토</span>")
+            배지 += ("<span class='pill p-검토필요' title='AI가 확신하지 못한 항목이 있습니다. "
+                   "확인해 주세요'>검토</span>")
         if cid in 채용중:
             배지 += "<span class='pill p-처리중'>채용 중</span>"
         cells = [
@@ -195,17 +194,17 @@ def _dashboard(me: User, q: str = "", review_only: bool = False, 년도: str = "
     조건 = {k: v for k, v in (("q", q), ("year", 년도),
                              ("review", "1" if review_only else "")) if v}
     조건쿼리 = ("?" + urllib.parse.urlencode(조건)) if 조건 else ""
-    내려받기안내 = (f"지금 걸린 조건({len(records)}명)만 받습니다"
-                if 조건 else "전체를 받습니다")
+    내려받기안내 = (f"현재 검색 결과({len(records)}명)만 내려받습니다"
+                if 조건 else "전체 지원자를 내려받습니다")
     메일단추 = (
-        "<button formaction='/mail/compose'>선택한 사람에게 메일</button> "
+        "<button formaction='/mail/compose'>메일 보내기</button> "
         if can(me, "메일_발송") else ""
     )
     # 파란 단추는 **한 줄에 하나**만 둔다. 셋이 나란히 파랗게 있으면 무엇이
     # 주된 일인지 알 수 없고, 화면이 시끄럽다.
     묶음단추 = 메일단추 + (
         채용연도고르개() + " <button formaction='/candidates/start' class='sec'>채용 시작</button> "
-        "<button formaction='/candidates/stop' class='sec'>채용 현황에서 내리기</button> "
+        "<button formaction='/candidates/stop' class='sec'>채용 중단</button> "
         if 채용가능 else ""
     )
     if records:
@@ -218,39 +217,38 @@ def _dashboard(me: User, q: str = "", review_only: bool = False, 년도: str = "
         <form method='post' action='/candidates/delete' class='selform'>
           <input type='hidden' name='back' value='{html.escape("/" + 조건쿼리)}'>
           <div class='selbar'>
-            <span class='selnone muted'>지원자를 선택하면 메일 발송 · 채용 시작 ·
-              삭제를 한꺼번에 할 수 있어요.</span>
+            <span class='selnone muted'>지원자를 선택하면 메일 발송 · 채용 시작 · 삭제를 한 번에 할 수 있습니다.</span>
             <span class='selsome'><b class='selcount'>0명</b> 선택됨
               {묶음단추}<button type='submit' class='danger ghost'
-               onclick="return window.confirm('선택한 지원자를 삭제합니다. 되돌릴 수 없습니다.')"
+               onclick="return window.confirm('선택한 지원자를 삭제합니다. 삭제 후에는 복구할 수 없습니다.')"
                >선택 삭제</button></span>
           </div>
           <div class='scroll'><table data-name='지원자 목록'
                 data-export='/export.xlsx{조건쿼리}'>
             <tr><th class='ck'><input type='checkbox' onclick="selectVisible(this)"
-                title='보이는 줄만 선택합니다'>
+                title='현재 보이는 행만 선택'>
             </th><th class='pname'>이름</th>{head}</tr>
             {''.join(body_rows)}
           </table></div>
         </form>"""
     elif 전체:
-        table = ("<div class='empty'><b>검색 조건에 맞는 지원자가 없어요.</b>"
-                 "<span>검색어를 줄이거나 <a href='/'>초기화</a> 해 보세요.</span></div>")
+        table = ("<div class='empty'><b>검색 조건에 맞는 지원자가 없습니다.</b>"
+                 "<span>검색어를 줄이거나 <a href='/'>초기화</a>해 보세요.</span></div>")
     else:
         table = _시작하기(me)
 
     안내 = (
-        "<span class='tip' tabindex='0' data-tip='칸을 누르면 그 자리에서 고칠 수 있어요.\n"
-        "Enter 저장 · Esc 취소 · 여러 줄 칸은 Ctrl+Enter 로 저장\n"
-        "회색 칸(논문 수처럼 계산된 값)은 고칠 수 없어요.\n"
-        "열 제목을 누르면 정렬하거나 걸러 볼 수 있어요.'>i</span>"
+        "<span class='tip' tabindex='0' data-tip='셀을 클릭하면 바로 수정할 수 있습니다.\n"
+        "Enter 저장 · Esc 취소 · 여러 줄 입력은 Ctrl+Enter로 저장\n"
+        "회색 셀(논문 수 등 자동 계산 값)은 수정할 수 없습니다.\n"
+        "열 제목을 클릭하면 정렬 · 필터를 사용할 수 있습니다.'>i</span>"
         if 수정가능 else ""
     )
     checked = " checked" if review_only else ""
     처리중 = _busy_count()
     처리중알림 = (
         f"<div class='warn'>CV {처리중}건을 분석하고 있습니다. "
-        f"<a href='/upload'>진행 상황 보기 →</a></div>" if 처리중 else ""
+        f"<a href='/upload'>진행 상황 →</a></div>" if 처리중 else ""
     )
 
     알림 = _알림(msg=msg)
@@ -267,7 +265,7 @@ def _dashboard(me: User, q: str = "", review_only: bool = False, 년도: str = "
             <button type='submit' class='sec'>검색</button>
             {"<a class='btn sec' href='/'>초기화</a>" if 조건 else ""}
             {"<a class='btn sec' href='/find' style='margin-left:auto'"
-             " title='과제를 고르면 맞는 사람부터, 보유기술 같은 키워드로도 찾습니다'>"
+             " title='연구 과제나 보유 기술 키워드로 적합한 지원자를 찾습니다'>"
              "과제·기술로 찾기</a>" if can(me, "과제매칭_조회") else ""}
           </form>
           {table}
@@ -360,19 +358,18 @@ def _엑셀결과카드(만든것: list[str], 빠진것: list[str], 모르는것
     )
     본 = [f"<div class='card'><h2>{len(만든것)}명 등록했습니다</h2>"]
     if 만든것:
-        본.append("<p class='muted'>전부 <b>검토 필요</b> 로 표시돼 있습니다 — "
-                "손으로 적은 값이라 한 번 보고 <b>확인함</b> 을 눌러 주세요.</p>"
+        본.append("<p class='muted'>직접 입력한 정보라 모두 <b>검토 필요</b>로 표시했습니다. "
+                "내용을 확인한 뒤 <b>확인함</b>을 눌러 주세요.</p>"
                 f"<ul style='columns:3'>{줄}</ul>")
     if 빠진것:
         본.append("<h2 style='margin-top:14px'>빠진 줄 "
                 f"<span class='pill p-검토필요'>{len(빠진것)}</span></h2>"
-                "<p class='muted'>아래 줄만 등록하지 못했습니다. 엑셀에서 그 행을 "
-                "고쳐 <b>그 줄만</b> 다시 올리면 됩니다.</p><ul class='flag'>"
+                "<p class='muted'>아래 행은 등록하지 못했습니다. 해당 행만 수정해서 다시 업로드하세요.</p><ul class='flag'>"
                 + "".join(f"<li>{html.escape(x)}</li>" for x in 빠진것) + "</ul>")
     if 모르는것:
-        본.append("<p class='muted'>모르는 열은 그냥 넘겼습니다: "
+        본.append("<p class='muted'>인식하지 못한 열은 건너뛰었습니다: "
                 + html.escape(", ".join(모르는것[:10])) + "</p>")
-    본.append("<p><a class='btn sec' href='/upload'>지원자 추가로</a> "
+    본.append("<p><a class='btn sec' href='/upload'>지원자 등록으로</a> "
             "<a class='btn sec' href='/'>지원자 목록으로</a></p></div>")
     return "".join(본)
 
@@ -386,14 +383,13 @@ def _채우기칸() -> str:
         return ""
     return (
         "<div class='card'><h2>새 항목 채우기</h2>"
-        "<p class='muted'><b>보유기술 · 수상</b> 은 나중에 생긴 항목이라 그 전에 올린 "
-        f"지원자는 비어 있습니다. 비어 있는 사람이 <b>{len(남은)}명</b> 있습니다.</p>"
+        "<p class='muted'><b>보유기술 · 수상</b> 항목이 비어 있는 지원자가 <b>{len(남은)}명</b> 있습니다. "
+        "CV를 다시 분석해 채울 수 있습니다.</p>"
         "<form method='post' action='/candidates/fill'"
-        f" onsubmit=\"return confirm('{len(남은)}명의 CV 를 다시 읽어 빈 항목만 채웁니다. "
-        "사람이 많으면 시간이 걸립니다. 진행할까요?')\">"
+        f" onsubmit=\"return confirm('{len(남은)}명의 CV를 다시 분석해 빈 항목만 채웁니다. "
+        "인원이 많으면 시간이 걸릴 수 있습니다. 진행할까요?')\">"
         f"<button type='submit'>빈 항목만 채우기 ({len(남은)}명)</button> "
-        "<span class='muted'>이미 적힌 값과 다른 칸은 <b>건드리지 않습니다</b>. "
-        "고쳐 둔 학교·경력도 그대로입니다.</span></form></div>"
+        "<span class='muted'>이미 입력된 값과 직접 수정한 내용은 그대로 유지됩니다.</span></form></div>"
     )
 
 
@@ -438,9 +434,9 @@ def _upload_page(me: User, error: str = "", msg: str = "") -> bytes:
         </div>
         {_채우기칸()}
         <div class='card'><h2>보관 정책</h2>
-          <p class='muted'>CV 원문 보관: <b>{보관}</b> ·
-          보관 기간 {settings.retention_months}개월
-          (0 = 무제한) · 변경은 서버의 <code>.env</code> 에서 할 수 있습니다.</p>
+          <p class='muted'>CV 원문 보관 <b>{보관}</b> · 보관 기간
+          {f'{settings.retention_months}개월' if settings.retention_months else '제한 없음'}
+          · 서버의 <code>.env</code>에서 변경할 수 있습니다.</p>
         </div>"""
     return _page("지원자 등록",
                  _알림(msg=msg, err=error) + 본문 + _status_table() + _STATUS_POLL_JS,
@@ -488,7 +484,7 @@ def _candidate_page(지원자_ID: str, me: User, error: str = "",
             표딱지 = (" <span class='pill p-검토필요'>직접 입력</span>"
                     f"<button class='sec' form='unpinform' name='col'"
                     f" value='{html.escape(항목)}'"
-                    f" title='이 칸을 다시 명칭 관리에 맡깁니다'>사전 따라가기</button>"
+                    f" title='직접 입력한 값을 지우고 명칭 사전 값을 사용합니다'>사전 값으로 되돌리기</button>"
                     if 고정 else "")
             return (f"<input type='text' form='saveform' name='{이름}'"
                     f" list='{목록}' value='{html.escape(값)}'"
@@ -579,7 +575,7 @@ def _candidate_page(지원자_ID: str, me: User, error: str = "",
         이름, 값 = f["이름"], 사용자값.get(f["이름"], "")
         fx = (f.get("수식") or "").strip()
         수식값 = 계산값.get(이름, "") if fx and not 값.strip() else ""
-        수식안내 = (f"<br><span class='muted' title='칸에 적으면 그 값이 우선, 지우면 다시 수식'>"
+        수식안내 = (f"<br><span class='muted' title='값을 입력하면 수식 대신 입력값이 표시되고, 지우면 다시 수식 결과가 표시됩니다.'>"
                  f"수식 <code>{html.escape(fx)}</code></span>" if fx else "")
         if not 수정가능:
             보임 = (html.escape(값) or (f"<i class='muted'>{html.escape(수식값)}</i>" if 수식값
@@ -667,11 +663,10 @@ def _candidate_page(지원자_ID: str, me: User, error: str = "",
         머리 = (f"검토 필요 <span class='pill p-검토필요'>{len(남은검토)}건</span>"
               if 남은검토 else "검토 완료 <span class='pill p-완료'>전부 확인함</span>")
         안내 = (
-            "<p class='muted'>자동으로 읽다가 <b>확신하지 못한 곳</b>이에요. 원본과 비교해 "
-            "맞으면 <b>확인함</b>, 틀리면 아래 <b>기본 정보</b> 에서 고친 뒤 확인함을 "
-            "누르세요. 해당 항목에는 <span class='pill p-검토필요'>검토</span> 표시가 있어요.</p>"
+            "<p class='muted'>AI가 확신하지 못한 항목입니다. CV 원본과 비교해 맞으면 <b>확인함</b>을, "
+            "틀리면 아래 <b>기본 정보</b>에서 수정한 뒤 확인함을 눌러 주세요.</p>"
             if 남은검토 else
-            "<p class='muted'>모두 확인했습니다. 이 지원자는 검토 필요가 아닙니다.</p>"
+            "<p class='muted'>모든 항목을 확인했습니다.</p>"
         )
         검토카드 = (
             f"<div class='card' id='검토'"
@@ -784,8 +779,7 @@ def _candidate_page(지원자_ID: str, me: User, error: str = "",
         f"<input type='hidden' name='id' value='{html.escape(지원자_ID)}'>"
         f"<input type='hidden' name='끝' value='{len(rec.수상) + 1}'>"
         "<button type='submit'>수상 목록 저장</button>"
-        "<span class='muted'>맨 아랫줄에 적으면 <b>새 수상</b>이 됩니다. "
-        "상 이름을 비우면 그 줄은 저장되지 않습니다.</span></form>"
+        "<span class='muted'>마지막 줄에 입력하면 새 수상이 추가됩니다. 상 이름이 비어 있는 줄은 삭제됩니다.</span></form>"
         if 수정가능 else "")
     수상표 = (
         "<h2 style='margin-top:14px'>수상 "
@@ -794,9 +788,9 @@ def _candidate_page(지원자_ID: str, me: User, error: str = "",
         "<tr><th>상</th><th>대회명 / 주관처</th><th style='width:100px'>연월</th>"
         + ("<th style='width:60px'></th>" if 수정가능 else "") + "</tr>"
         + 수상행 + "</table></div>"
-        + "<p class='muted'>표의 <b>수상실적</b> 열에는 <code>"
-        + html.escape(rec.수상_요약() or "무슨 상, 대회명 ('yy.m)")
-        + "</code> 처럼 최근 것부터 들어갑니다.</p>"
+        + "<p class='muted'>지원자 목록의 <b>수상실적</b> 열에는 최신순으로 표시됩니다 (예: <code>"
+        + html.escape(rec.수상_요약() or "최우수상, 대회명 ('24.5)")
+        + "</code>).</p>"
         if (rec.수상 or 수정가능) else "")
 
     센것 = {**rec.논문_수(registry), **rec.특허_수()}
@@ -819,9 +813,8 @@ def _candidate_page(지원자_ID: str, me: User, error: str = "",
             "<form method='post' action='/candidate/rep-papers' id='repform' class='mergebar'>"
             f"<input type='hidden' name='id' value='{html.escape(지원자_ID)}'>"
             "<button type='submit'>논문 · 특허 저장</button>"
-            "<span class='muted'>논문 · 특허는 CV 에서 읽은 그대로이고, 여기서는 <b>게재상태 · 특허 상태</b>와 "
-            "<b>대표 논문</b>만 고칩니다. <b>최우수 · 우수가 아닌 1저자 게재 논문</b> 중 대표 논문을 고르면 표의 "
-            "<b>1저자_대표_제출처</b> 열에 들어갑니다.</span></form>"
+            "<span class='muted'>여기서는 <b>게재상태 · 특허 상태 · 대표 논문</b>만 수정할 수 있습니다. "
+            "대표 논문(최우수 · 우수 등급이 아닌 1저자 게재 논문 중 선택)은 <b>1저자_대표_제출처</b> 열에 표시됩니다.</span></form>"
             if 수정가능 and (논문보기 or rec.특허) else "")
         실적카드 = (
             "<div class='card' id='실적'><h2>연구 실적 <span class='muted'>"
@@ -829,9 +822,9 @@ def _candidate_page(지원자_ID: str, me: User, error: str = "",
             f"학회 {센것['학회_수']}편(주저자 {센것['학회_주저자_수']}) · "
             f"특허 등록 국내 {센것['특허_등록_국내_수']} · "
             f"해외 {센것['특허_등록_해외_수']}"
-            + (f" <span class='muted'>(출원 {출원수}건은 안 셈)</span>"
+            + (f" <span class='muted'>(출원 {출원수}건 제외)</span>"
                if 출원수 else "")
-            + (f" · <b>심사중 {심사중수}편은 빼고 셈</b>" if 심사중수 else "")
+            + (f" · <b>심사중 {심사중수}편 제외</b>" if 심사중수 else "")
             + "</span></h2>"
             + 대표폼
             + (논문표 if 논문보기 else "")
@@ -839,14 +832,10 @@ def _candidate_page(지원자_ID: str, me: User, error: str = "",
                 + "<div class='scroll'><table data-name='특허'>" + 특허머리
                 + 특허행 + "</table></div>") if rec.특허 else "")
             + 수상표
-            + "<p class='muted'>표의 <b>저널_수 · 학회_수 · "
-              "특허_등록_국내_수 · 특허_등록_해외_수</b> 열은 "
-              "여기 있는 것을 셉니다 — <b>심사중 논문은 빼고</b> 셉니다. "
-              "특허는 <b>등록만</b> 세고, <b>같은 제목은 국내·해외 안에서 한 건</b>"
-              "으로 셉니다 (같은 발명을 미국·중국에 냈으면 해외 1건). "
-              "학회·저널 구분과 등급은 "
+            + "<p class='muted'>논문 수는 심사중 논문을 제외하고 집계합니다. 특허는 등록 건만 집계하며, "
+              "같은 제목은 국내 · 해외 각각 1건으로 셉니다. 학회 · 저널 구분과 등급은 "
               "<a href='/names?kind=" + urllib.parse.quote("학회·저널")
-            + "'>명칭 관리</a>에서 판별한 값을 씁니다.</p></div>"
+            + "'>명칭 사전</a> 기준입니다.</p></div>"
         )
 
     년도 = store.year_of(지원자_ID)
@@ -862,7 +851,7 @@ def _candidate_page(지원자_ID: str, me: User, error: str = "",
             f"<input type='text' form='saveform' name='값_{번호}'"
             f" value='{html.escape(년도)}' style='width:90px' placeholder='YYYY'"
             f" data-orig='{html.escape(년도)}' oninput='markDirty(this)'>"
-            "<span class='muted'> 아래 <b>고친 내용 저장</b> 으로 함께 저장됩니다.</span>"
+            "<span class='muted'> 아래 <b>변경 사항 저장</b>을 누르면 함께 저장됩니다.</span>"
         )
     else:
         년도폼 = html.escape(년도)
@@ -877,9 +866,8 @@ def _candidate_page(지원자_ID: str, me: User, error: str = "",
         f"<input type='hidden' name='id' value='{html.escape(지원자_ID)}'>"
         f"<input type='hidden' name='끝' value='{번호}'>"
         + "".join(숨은칸)
-        + "<button type='submit'>고친 내용 저장</button>"
-        "<span class='muted'>여러 칸을 고치고 <b>한 번만</b> 누르세요. "
-        "고친 칸은 노랗게 표시돼요.</span></form>"
+        + "<button type='submit'>변경 사항 저장</button>"
+        "<span class='muted'>수정한 칸은 노란색으로 표시됩니다. 모두 수정한 뒤 한 번에 저장하세요.</span></form>"
         if 수정가능 else ""
     )
 
@@ -900,7 +888,7 @@ def _candidate_page(지원자_ID: str, me: User, error: str = "",
             + ("<form method='post' action='/candidates/stop' style='display:inline'>"
                f"<input type='hidden' name='id' value='{html.escape(지원자_ID)}'>"
                f"<input type='hidden' name='year' value='{건.연도}'>"
-               "<button class='sec' style='margin-left:8px'>채용 현황에서 내리기</button>"
+               "<button class='sec' style='margin-left:8px'>채용 중단</button>"
                "</form>" if 채용고침 and 건.시작함 else "")
             + "</div>")
     시작폼 = (
@@ -914,7 +902,7 @@ def _candidate_page(지원자_ID: str, me: User, error: str = "",
     else:
         채용줄 = (
             "<span class='pill p-대기중'>인재 Pool</span> "
-            "<span class='muted'>아직 채용 절차를 시작하지 않았습니다</span> " + 시작폼
+            "<span class='muted'>채용 진행 전</span> " + 시작폼
         )
 
     관리 = (
@@ -937,7 +925,7 @@ def _candidate_page(지원자_ID: str, me: User, error: str = "",
         보여줄수 = max(1, settings.match_show)
 
         def 매칭줄(m: dict) -> str:
-            유사 = ("<br><span class='muted'>임베딩 유사도 "
+            유사 = ("<br><span class='muted'>유사도 "
                   f"{m['유사도']:.2f}</span>" if m.get("유사도") is not None else "")
             점수칸 = _등급칸(m)
             return (
@@ -966,18 +954,18 @@ def _candidate_page(지원자_ID: str, me: User, error: str = "",
             미평가 = sum(1 for m in 매칭 if not m["평가됨"])
             안내 = (
                 f"<p class='muted'>{html.escape(매칭[0]['판단일시'])} 기준 · "
-                f"과제 <b>{len(매칭)}개 전부</b>와 비교했습니다"
-                + (f" · <span class='flag'>{미평가}개는 모델이 답하지 않아 미평가</span>"
+                f"전체 과제 <b>{len(매칭)}개</b>와 비교"
+                + (f" · <span class='flag'>{미평가}개 평가 실패</span>"
                    if 미평가 else "")
                 + "</p>"
             )
         else:
             위, 더보기, 안내 = ("<tr><td colspan='4' class='muted'>"
-                             "아직 맞춰보지 않았습니다.</td></tr>", "", "")
+                             "아직 매칭하지 않았습니다.</td></tr>", "", "")
         다시 = (
             "<form method='post' action='/match/one' style='display:inline'>"
             f"<input type='hidden' name='id' value='{html.escape(지원자_ID)}'>"
-            "<button type='submit'>과제와 맞춰보기</button></form>"
+            "<button type='submit'>과제 매칭 실행</button></form>"
             if can(me, "지원자_등록") else ""
         )
         매칭카드 = (
@@ -987,9 +975,8 @@ def _candidate_page(지원자_ID: str, me: User, error: str = "",
             "<tr><th style='width:44px'>순위</th><th>과제</th>"
             "<th style='width:92px'>등급</th><th>판단 사유</th></tr>"
             + 위 + "</table></div>" + 더보기
-            + "<p class='muted'>등급은 아래 기준으로 고릅니다. 같은 등급 안에서는 "
-            "임베딩 유사도가 높은 과제를 위에 둡니다. "
-            "<b>LLM 의 판단이지 측정값이 아닙니다</b> — 사유와 근거를 사람이 확인하세요.</p>"
+            + "<p class='muted'>AI가 아래 기준으로 등급을 매기고, 같은 등급에서는 유사도가 높은 순으로 정렬합니다. "
+            "AI의 판단이므로 사유와 근거를 함께 확인하세요.</p>"
             f"<pre class='rubric'>{html.escape(GRADE_RUBRIC)}</pre></div>"
         )
 
@@ -1014,11 +1001,9 @@ def _candidate_page(지원자_ID: str, me: User, error: str = "",
         막힘 = mailing.rejected(지원자_ID)
         받는주소 = (row.get("이메일") or "").split(MULTI_SEP)[0].strip()
         if 막힘:
-            보내기단추 = ("<p class='muted'>탈락 메일을 보낸 지원자라 "
-                      "더는 보낼 수 없습니다.</p>")
+            보내기단추 = ("<p class='muted'>탈락 메일을 받은 지원자에게는 메일을 보낼 수 없습니다.</p>")
         elif not 받는주소 and not any(t.내부 for t in mailing.templates()):
-            보내기단추 = ("<p class='muted'>이메일 주소가 없어 보낼 수 없습니다. "
-                      "아래 표에서 <b>이메일</b> 을 채우세요.</p>")
+            보내기단추 = ("<p class='muted'>이메일 주소가 없습니다. 기본 정보에 이메일을 입력하면 메일을 보낼 수 있습니다.</p>")
         else:
             뒤로 = f"/candidate?id={urllib.parse.quote(지원자_ID)}"
             보내기단추 = (
@@ -1027,15 +1012,14 @@ def _candidate_page(지원자_ID: str, me: User, error: str = "",
                 f"<input type='hidden' name='back' value='{html.escape(뒤로)}'>"
                 f"<button type='submit'>이 지원자에게 메일 보내기</button> "
                 + ("<span class='muted'>"
-                   + (f"{html.escape(받는주소)} 로 나갑니다. " if 받는주소 else
-                      "이메일 주소가 없어 <b>내부 메일</b>만 보낼 수 있습니다. ")
-                   + "다음 화면에서 템플릿을 고르고 한 통씩 확인합니다.</span></form>")
+                   + (f"받는 주소: {html.escape(받는주소)} · " if 받는주소 else
+                      "이메일 주소가 없어 내부 메일만 보낼 수 있습니다. ")
+                   + "다음 화면에서 템플릿을 선택합니다.</span></form>")
             )
 
     메일카드 = (
         "<div class='card' id='메일'><h2>메일</h2>"
-        + ("<div class='warn'>탈락 메일을 보낸 지원자입니다. "
-           "이후 어떤 메일도 보낼 수 없습니다.</div>"
+        + ("<div class='warn'>탈락 메일을 받은 지원자입니다. 이후 메일은 발송되지 않습니다.</div>"
            if mailing.rejected(지원자_ID) else "")
         + 보내기단추
         + ("<div class='scroll'><table data-name='보낸 메일'>"
@@ -1107,8 +1091,7 @@ def _candidate_page(지원자_ID: str, me: User, error: str = "",
     )
     첨부카드 = (
         f"<div class='card' id='첨부'><h2>첨부파일</h2><ul>{첨부목록}</ul>{올리기}"
-        "<p class='muted'>CV 원본과 별개로 자기소개서·포트폴리오 등을 붙일 수 있습니다. "
-        "지원자를 삭제하면 함께 지워집니다.</p></div>"
+        "<p class='muted'>자기소개서, 포트폴리오 등 추가 서류를 첨부할 수 있습니다. 지원자를 삭제하면 함께 삭제됩니다.</p></div>"
     )
 
     알림 = _알림(msg=msg)
@@ -1134,7 +1117,7 @@ def _candidate_page(지원자_ID: str, me: User, error: str = "",
     상태 = ((f"<span class='pill p-처리중'>채용 중</span>"
             + (f" <span class='muted'>{html.escape(배정)}</span>" if 배정 else ""))
            if 진행.시작함 else "<span class='pill p-대기중'>인재 Pool</span>")
-    검토딱지 = ("<a class='pill p-검토필요' href='#검토'>검토할 것 있음</a>"
+    검토딱지 = ("<a class='pill p-검토필요' href='#검토'>검토 필요</a>"
              if 검토카드 and "p-검토필요" in 검토카드.split("</h2>", 1)[0] else "")
     채용단추 = ""
     if can(me, "채용현황_수정") and (not 진행.시작함 or 진행.끝남):
@@ -1181,7 +1164,7 @@ def _candidate_page(지원자_ID: str, me: User, error: str = "",
         {바로가기줄}
         <div class='card{" ro" if 수정가능 else ""}' id='추출결과'>
           <h2 class='hrow'>기본 정보 {편집단추}
-            <span class='ro-note muted'>빈 항목은 <b>편집</b> 을 누르면 보여요</span></h2>
+            <span class='ro-note muted'>빈 항목은 편집 모드에서 표시됩니다</span></h2>
           {저장바}
           <table class='kv'>{''.join(항목행)}</table></div>
         {실적카드}

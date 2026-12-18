@@ -58,11 +58,11 @@ def _항목줄(이름: str, 라벨: str, 종류: str, 설명: str, 돌아갈곳:
               f"<input type='hidden' name='뒤로' value='{돌아갈곳}'>"
               f"<input name='값' value='{html.escape(str(지금))}' style='width:70px'> "
               "<button class='sec'>저장</button></form>")
-    출처 = ("<span class='pill p-완료'>화면에서 바꿈</span>" if settings.화면에서_바꿈(이름)
-           else "<span class='muted'>.env 값</span>")
+    출처 = ("<span class='pill p-완료'>변경됨</span>" if settings.화면에서_바꿈(이름)
+           else "<span class='muted'>기본값</span>")
     return (f"<tr><td class='ctl'><b>{html.escape(라벨)}</b><br><span class='muted'>{html.escape(설명)}</span></td>"
             f"<td class='ctl'><b>{html.escape(_보임(이름, 지금))}</b><br>{출처}"
-            + (f"<br><span class='muted'>.env: {html.escape(_보임(이름, 기본))}</span>"
+            + (f"<br><span class='muted'>기본값: {html.escape(_보임(이름, 기본))}</span>"
                if settings.화면에서_바꿈(이름) and 기본 != 지금 else "")
             + f"</td><td class='ctl'>{조작}</td></tr>")
 
@@ -70,15 +70,15 @@ def _항목줄(이름: str, 라벨: str, 종류: str, 설명: str, 돌아갈곳:
 def _설정표(이름들: tuple[str, ...] | None, 돌아갈곳: str) -> str:
     줄 = "".join(_항목줄(n, l, k, d, 돌아갈곳) for n, l, k, d in 운영항목
                 if 이름들 is None or n in 이름들)
-    return ("<table><tr><th>항목</th><th style='width:170px'>지금</th>"
-            f"<th style='width:260px'>바꾸기</th></tr>{줄}</table>")
+    return ("<table><tr><th>항목</th><th style='width:170px'>현재 값</th>"
+            f"<th style='width:260px'>변경</th></tr>{줄}</table>")
 
 
 def _settings_page(me: User, msg: str = "", err: str = "") -> bytes:
     return _page("시스템 설정", _알림(msg=msg, err=err)
                  + "<div class='card'><h2>시스템 설정</h2>"
-                 "<p class='muted'>.env 를 고치지 않고 여기서 켜고 끕니다. 바꾸면 <b>바로</b> 반영되고 "
-                 "변경 이력에 남습니다. 비밀번호 · 토큰 · 서버 주소 같은 값은 여전히 .env 에서만 정합니다.</p>"
+                 "<p class='muted'>변경 사항은 바로 반영되며 변경 이력에 기록됩니다. "
+                 "비밀번호 · 토큰 · 서버 주소는 보안을 위해 .env 파일에서만 설정할 수 있습니다.</p>"
                  + _설정표(None, "/admin/settings") + "</div>", me=me)
 
 
@@ -137,13 +137,13 @@ def _agent_page(handler, me: User, msg: str = "", err: str = "", 새토큰: str 
         f"<input type='hidden' name='id' value='{t['id']}'>"
         f"<button class='sec'>{'끄기' if t['활성'] else '켜기'}</button></form> "
         "<form method='post' action='/admin/agent/token/delete' style='display:inline'"
-        " onsubmit=\"return confirm('이 토큰을 지웁니다. 이 토큰을 쓰던 코워크는 더 이상 접속할 수 없습니다.')\">"
+        " onsubmit=\"return confirm('토큰을 삭제합니다. 이 토큰을 사용하던 코워크는 더 이상 연결할 수 없습니다.')\">"
         f"<input type='hidden' name='id' value='{t['id']}'><button class='danger'>삭제</button></form></td></tr>"
-        for t in auth.tokens()) or "<tr><td colspan='6' class='muted'>아직 발급한 토큰이 없습니다.</td></tr>"
+        for t in auth.tokens()) or "<tr><td colspan='6' class='muted'>발급한 토큰이 없습니다.</td></tr>"
     새것 = (
-        "<div class='card' style='border:2px solid #16a34a'><h2>새 토큰 — 지금 한 번만 보입니다</h2>"
-        "<p>아래 토큰을 복사해 사내 코워크 설정에 넣으세요. 이 화면을 벗어나면 다시 볼 수 없습니다 "
-        "(잃어버리면 지우고 새로 발급).</p>"
+        "<div class='card' style='border:2px solid #000'><h2>새 토큰이 발급되었습니다</h2>"
+        "<p>토큰은 지금 한 번만 표시됩니다. 복사해서 코워크 설정에 입력하세요. "
+        "분실하면 삭제 후 다시 발급해야 합니다.</p>"
         f"<pre style='white-space:pre-wrap;word-break:break-all;font-size:15px'>{html.escape(새토큰)}</pre></div>"
         if 새토큰 else "")
     설정예 = json.dumps({"mcpServers": {"cvtool": {
@@ -155,15 +155,14 @@ def _agent_page(handler, me: User, msg: str = "", err: str = "", 새토큰: str 
         "코워크 연결",
         _알림(msg=msg, err=err) + 새것
         + "<div class='card'><h2>코워크 연결</h2>"
-        "<p class='muted'>사내 코워크(에이전트)가 MCP 로 이 시스템에 붙어 CV 분석 · 과제 매칭 · 조회 · 수정을 합니다. "
-        "AI 분석을 코워크에게 맡기려면 «AI 분석 방식» 를 <b>사내 코워크</b> 로 두세요 — 그러면 CV 를 "
-        "올려도 시스템은 LLM 을 부르지 않고 «코워크 대기» 로 쌓아 둡니다. 코워크에게 «CV 분석 대기 처리해줘», "
-        "«매칭 대기 처리해줘» 라고 시키면 코워크가 가져가 처리합니다.</p>"
+        "<p class='muted'>사내 코워크가 MCP로 연결해 CV 분석, 과제 매칭, 조회 · 수정 작업을 수행합니다. "
+        "AI 분석 방식을 <b>사내 코워크</b>로 설정하면 업로드한 CV가 대기열에 쌓이고, "
+        "코워크에게 '대기 중인 작업 처리해 줘'라고 요청하면 처리됩니다.</p>"
         + _설정표(("agent_api", "llm_mode"), "/admin/agent") + "</div>"
         + "<div class='card'><h2>토큰</h2>"
-        "<p class='muted'>코워크 하나에 토큰 하나. 토큰으로 들어온 코워크는 <b>채용담당자</b> 권한으로 일하고, "
-        "바꾼 것은 변경 이력에 «agent:토큰이름» 으로 남습니다.</p>"
-        "<table><tr><th>이름</th><th>권한</th><th>만든 때</th><th>마지막 사용</th><th>상태</th><th></th></tr>"
+        "<p class='muted'>코워크마다 토큰을 하나씩 발급하세요. 토큰으로 연결한 코워크는 채용 담당자 권한으로 동작하며, "
+        "변경 내역은 'agent:토큰 이름'으로 기록됩니다.</p>"
+        "<table><tr><th>이름</th><th>권한</th><th>발급일</th><th>최근 사용</th><th>상태</th><th></th></tr>"
         + 토큰줄 + "</table>"
         "<form method='post' action='/admin/agent/token' class='mergebar' style='margin-top:12px'>"
         "<input name='이름' placeholder='토큰 이름 (예: 사내코워크-채용팀)' required style='min-width:260px'>"
@@ -172,17 +171,17 @@ def _agent_page(handler, me: User, msg: str = "", err: str = "", 새토큰: str 
         f"<table><tr><th style='width:150px'>MCP 주소</th><td class='ctl'><code>{html.escape(주소)}</code> "
         "<span class='muted'>(Streamable HTTP)</span></td></tr>"
         "<tr><th>인증</th><td class='ctl'><code>Authorization: Bearer 토큰</code></td></tr></table>"
-        "<p class='muted'>코워크의 MCP 설정 예 (형식은 사내 코워크 안내를 따르세요):</p>"
+        "<p class='muted'>MCP 설정 예시:</p>"
         f"<pre>{html.escape(설정예)}</pre>"
-        "<p class='muted'>명령으로 넣는 경우 예:</p>"
+        "<p class='muted'>명령어로 추가하는 경우:</p>"
         f"<pre>claude mcp add --transport http cvtool {html.escape(주소)} --header \"Authorization: Bearer cvt_발급받은토큰\"</pre>"
-        "<p class='muted'>MCP 를 못 쓰면 같은 도구를 JSON 으로 부를 수 있습니다: "
+        "<p class='muted'>MCP를 사용할 수 없으면 HTTP API로 같은 도구를 호출할 수 있습니다: "
         f"<code>POST {html.escape(주소[:-4])}/api/agent/call</code> 본문 "
-        "<code>{\"tool\": \"status\", \"args\": {}}</code> · 같은 인증 머리.</p></div>"
+        "<code>{\"tool\": \"status\", \"args\": {}}</code> (인증 헤더 동일)</p></div>"
         + "<div class='card'><h2>코워크용 설명서</h2>"
-        "<p class='muted'>코워크가 접속하면 이 설명서를 받습니다 (guide 도구로도 읽습니다).</p>"
+        "<p class='muted'>코워크가 연결할 때 받는 안내문입니다. guide 도구로도 확인할 수 있습니다.</p>"
         f"<pre style='white-space:pre-wrap'>{html.escape(설명서)}</pre>"
-        "<h3 style='font-size:15px'>도구 목록</h3><table><tr><th>도구</th><th>하는 일</th></tr>"
+        "<h3 style='font-size:15px'>도구 목록</h3><table><tr><th>도구</th><th>설명</th></tr>"
         + 도구줄 + "</table></div>",
         me=me)
 
@@ -209,21 +208,21 @@ def get_ai(self, me, path):
     예시글 = "".join(f"<li>{html.escape(x)}</li>" for x in 예시)
     if self.headers.get("X-CVAgent-Proxy") == "1":
         본문 = ("<div class='card'><h2>AI 어시스턴트</h2>"
-              "<p>오른쪽 <b>AI 어시스턴트</b> 패널에서 말로 시키세요. 어느 화면에서든 오른쪽 아래 "
-              "<b>AI 어시스턴트</b> 단추로 열 수 있고, 지금 보고 있는 화면(예: 지원자 상세)을 알고 일합니다.</p>"
-              "<p class='muted'>시스템을 고치는 작업은 실행 전에 확인을 받고, 웹 검색은 구글에서 하며 "
-              "지원자 개인정보는 검색에 넣지 않습니다. 모든 변경은 변경 이력에 남습니다.</p>"
-              f"<h3 style='font-size:15px'>이렇게 시켜 보세요</h3><ul>{예시글}</ul></div>")
+              "<p>화면 오른쪽 아래 <b>AI 어시스턴트</b> 버튼을 눌러 대화를 시작하세요. "
+              "지금 보고 있는 화면을 기준으로 작업합니다.</p>"
+              "<p class='muted'>시스템을 변경하는 작업은 실행 전에 확인을 받습니다. 웹 검색에는 지원자 개인정보를 "
+              "넣지 않으며, 모든 변경 내역은 기록됩니다.</p>"
+              f"<h3 style='font-size:15px'>이렇게 요청해 보세요</h3><ul>{예시글}</ul></div>")
     else:
         본문 = ("<div class='card'><h2>AI 어시스턴트</h2>"
-              "<p>AI 어시스턴트는 <b>내 PC 에서 켜는 CV 에이전트</b>와 함께 동작합니다. LLM 은 사내 서버의 것을 쓰고, "
-              "웹 검색은 내 PC 의 브라우저로 합니다.</p>"
-              "<ol><li>내 PC 에서 <code>python -m cvagent</code> 로 CV 에이전트를 켭니다 "
-              "(처음이면 저장소의 <code>desktop/README.md</code> 대로 설치).</li>"
-              "<li>켜지면 이 시스템이 <b>AI 어시스턴트 패널이 붙은 채로</b> 자동으로 열립니다.</li></ol>"
-              f"<p><a class='btn' href='{에이전트주소}/ai'>내 PC 의 AI 어시스턴트로 열기</a> "
-              "<span class='muted'>CV 에이전트가 켜져 있어야 열립니다.</span></p>"
-              f"<h3 style='font-size:15px'>이렇게 시켜 보세요</h3><ul>{예시글}</ul></div>")
+              "<p>AI 어시스턴트는 내 PC에서 실행하는 <b>CV 에이전트</b>와 함께 동작합니다. "
+              "AI 모델은 사내 서버를, 웹 검색은 내 PC의 브라우저를 사용합니다.</p>"
+              "<ol><li>내 PC에서 <code>python -m cvagent</code>로 CV 에이전트를 실행합니다 "
+              "(처음이라면 <code>desktop/README.md</code>를 참고해 설치).</li>"
+              "<li>실행하면 AI 어시스턴트가 연결된 화면이 자동으로 열립니다.</li></ol>"
+              f"<p><a class='btn' href='{에이전트주소}/ai'>AI 어시스턴트 열기</a> "
+              "<span class='muted'>CV 에이전트가 실행 중이어야 합니다.</span></p>"
+              f"<h3 style='font-size:15px'>이렇게 요청해 보세요</h3><ul>{예시글}</ul></div>")
     return self._send(_page("AI 어시스턴트", 본문, me=me))
     return _없는주소(self)
 

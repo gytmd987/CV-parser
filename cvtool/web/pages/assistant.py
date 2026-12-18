@@ -45,12 +45,12 @@ def _스킬폼(s: dict | None) -> str:
         + (f"<input type='hidden' name='id' value='{s['id']}'>" if s.get("id") else "")
         + "<p><label>이름<br><input type='text' name='이름' required maxlength='64' style='width:320px' "
         f"value='{e(s.get('이름', ''))}' placeholder='예: impact-factor'></label></p>"
-        "<p><label>언제 쓰나 (한 줄 설명 — AI 가 이걸 보고 고른다)<br>"
+        "<p><label>설명 <span class='muted'>AI가 이 설명을 보고 언제 사용할지 판단합니다</span><br>"
         f"<input type='text' name='설명' required style='width:100%' value='{e(s.get('설명', ''))}' "
         "placeholder='예: 학회·저널의 임팩트 팩터를 찾아 명칭 사전에 넣을 때'></label></p>"
-        "<p><label>절차 (마크다운)<br><textarea name='본문' required rows='14' style='width:100%;font-family:monospace'>"
+        "<p><label>내용 (마크다운)<br><textarea name='본문' required rows='14' style='width:100%;font-family:monospace'>"
         f"{e(s.get('본문', ''))}</textarea></label></p>"
-        f"<button>{'고치기' if s.get('id') else '스킬 추가'}</button></form>")
+        f"<button>{'저장' if s.get('id') else '스킬 추가'}</button></form>")
 
 
 def _page_html(me: User, msg: str, err: str, 볼것: dict | None, 고칠것: dict | None) -> bytes:
@@ -64,29 +64,29 @@ def _page_html(me: User, msg: str, err: str, 볼것: dict | None, 고칠것: dic
         if not _확인필요(s):
             return ""
         return ("<form method='post' action='/admin/assistant/skill/ok' style='display:inline'"
-                " onsubmit=\"return confirm('스크립트 내용을 읽어 봤나요? 확인하면 PC 에서 실행할 때 평소처럼 동작합니다.')\">"
+                " onsubmit=\"return confirm('스크립트 내용을 확인하셨나요? 확인 후에는 PC에서 실행할 때 별도 승인 없이 동작합니다.')\">"
                 f"<input type='hidden' name='id' value='{s['id']}'><button class='sec'>스크립트 확인함</button></form> ")
 
     줄 = "".join(
         f"<tr><td class='ctl'><a href='{_뒤}?id={s['id']}'><b>{e(s['이름'])}</b></a>"
-        + (" <span class='pill p-검토필요'>AI 가 고친 스크립트 — 확인 전</span>" if _확인필요(s) else "")
+        + (" <span class='pill p-검토필요'>AI 수정 · 확인 필요</span>" if _확인필요(s) else "")
         + f"<br><span class='muted'>{e(s['설명'][:200])}</span></td>"
         f"<td class='ctl'>{len(s['파일'])}</td>"
         f"<td class='ctl'>{e(s['고친때'])}<br><span class='muted'>{e(s['고친이'])}</span></td>"
         f"<td class='ctl'>{'<span class=\"pill p-완료\">켜짐</span>' if s['켜짐'] else '<span class=\"pill p-실패\">꺼짐</span>'}</td>"
         "<td class='ctl'><form method='post' action='/admin/assistant/skill/toggle' style='display:inline'>"
         f"<input type='hidden' name='id' value='{s['id']}'><button class='sec'>{'끄기' if s['켜짐'] else '켜기'}</button></form> "
-        + _확인단추(s) + f"<a class='btn sec' href='{_뒤}?edit={s['id']}'>고치기</a> "
+        + _확인단추(s) + f"<a class='btn sec' href='{_뒤}?edit={s['id']}'>편집</a> "
         "<form method='post' action='/admin/assistant/skill/delete' style='display:inline'"
-        " onsubmit=\"return confirm('이 스킬을 지웁니다.')\">"
+        " onsubmit=\"return confirm('스킬을 삭제합니다.')\">"
         f"<input type='hidden' name='id' value='{s['id']}'><button class='danger'>삭제</button></form></td></tr>"
-        for s in 스킬들) or "<tr><td colspan='5' class='muted'>아직 스킬이 없습니다.</td></tr>"
+        for s in 스킬들) or "<tr><td colspan='5' class='muted'>등록된 스킬이 없습니다.</td></tr>"
     보기 = ""
     if 볼것:
         def 한파일(n, t):
             종류 = 파일종류(n, t)
             if 종류 == "이진":
-                return (f"<div><code>{e(n)}</code> <span class='muted'>(이진 파일 약 "
+                return (f"<div><code>{e(n)}</code> <span class='muted'>(바이너리 파일 약 "
                         f"{(len(t) - len(이진표)) * 3 // 4:,}바이트)</span></div>")
             딱지 = " <span class='pill p-완료'>스크립트</span>" if 종류 == "스크립트" else ""
             return (f"<details><summary><code>{e(n)}</code>{딱지} <span class='muted'>({len(t):,}자)</span></summary>"
@@ -94,41 +94,39 @@ def _page_html(me: User, msg: str, err: str, 볼것: dict | None, 고칠것: dic
         파일들 = "".join(한파일(n, t) for n, t in sorted(볼것["파일"].items()))
         보기 = (f"<div class='card'><h2>스킬 «{e(볼것['이름'])}»</h2><p>{e(볼것['설명'])}</p>"
               + (f"<p class='muted'>{e(볼것['출처'])}</p>" if 볼것["출처"] else "")
-              + (f"<p class='muted'>마지막 고침: {e(볼것['고친때'])} · {e(볼것['고친이'])}</p>" if 볼것["고친때"] else "")
-              + (f"<p><b>에이전트가 고친 스크립트가 있습니다.</b> 아래 스크립트 내용을 읽어 보고 {_확인단추(볼것)}"
-                 "를 누르세요. 그 전까지는 PC 에서 실행할 때마다 사용자에게 묻습니다 («확인 없이 실행» · 예약이어도).</p>"
+              + (f"<p class='muted'>최근 수정: {e(볼것['고친때'])} · {e(볼것['고친이'])}</p>" if 볼것["고친때"] else "")
+              + (f"<p><b>AI가 수정한 스크립트가 있습니다.</b> 내용을 확인한 뒤 {_확인단추(볼것)}"
+                 "을 눌러 주세요. 확인 전까지는 실행할 때마다 사용자 승인을 받습니다.</p>"
                  if _확인필요(볼것) else "")
               + f"<pre style='white-space:pre-wrap'>{e(볼것['본문'])}</pre>"
               + (f"<h3 style='font-size:15px'>참고 파일</h3>{파일들}" if 파일들 else "")
               + f"<p><a href='{_뒤}'>닫기</a></p></div>")
-    고치기 = (f"<div class='card'><h2>스킬 고치기 — {e(고칠것['이름'])}</h2>{_스킬폼(고칠것)}"
+    고치기 = (f"<div class='card'><h2>스킬 편집 — {e(고칠것['이름'])}</h2>{_스킬폼(고칠것)}"
            f"<p><a href='{_뒤}'>취소</a></p></div>") if 고칠것 else ""
     본문 = (
         _알림(msg=msg, err=err) + 보기 + 고치기
         + "<div class='card'><h2>AI 스킬 · 팀 메모</h2>"
-        "<p class='muted'>AI 어시스턴트(각자 PC 의 CV 에이전트)와 사내 코워크가 <b>함께</b> 씁니다. "
-        "팀 메모는 모든 대화에 들어가고, 스킬은 이름 · 설명만 늘 보이다가 일이 그 설명에 맞으면 AI 가 본문을 읽어 "
-        "그 절차대로 합니다.</p>"
+        "<p class='muted'>AI 어시스턴트와 사내 코워크가 함께 사용합니다. 팀 메모는 모든 대화에 적용되고, "
+        "스킬은 요청이 설명과 맞을 때 AI가 읽고 그 절차대로 작업합니다.</p>"
         "<h3 style='font-size:15px'>팀 메모</h3>"
         "<form method='post' action='/admin/assistant/memo'>"
-        "<textarea name='글' rows='6' style='width:100%' placeholder='예: IF 는 JCR 기준 최신 연도로 적는다. "
-        "지원자에게 직접 연락하는 일은 하지 않는다.'>" + e(메모["글"]) + "</textarea>"
-        + (f"<p class='muted'>마지막 고침: {e(메모['고친때'])} · {e(메모['고친이'])}</p>" if 메모["고친때"] else "")
+        "<textarea name='글' rows='6' style='width:100%' placeholder='예: 임팩트 팩터는 JCR 최신 연도 기준으로 기록한다. "
+        "지원자에게 직접 연락하지 않는다.'>" + e(메모["글"]) + "</textarea>"
+        + (f"<p class='muted'>최근 수정: {e(메모['고친때'])} · {e(메모['고친이'])}</p>" if 메모["고친때"] else "")
         + "<button>팀 메모 저장</button></form></div>"
         + "<div class='card'><h2>스킬</h2>"
-        "<table><tr><th>스킬</th><th style='width:70px'>참고 파일</th><th style='width:150px'>고친 때</th>"
+        "<table><tr><th>스킬</th><th style='width:70px'>참고 파일</th><th style='width:150px'>최근 수정</th>"
         "<th style='width:70px'>상태</th><th style='width:230px'></th></tr>" + 줄 + "</table>"
-        "<h3 style='font-size:15px;margin-top:18px'>스킬 파일 올리기</h3>"
-        "<p class='muted'>코워크 · Claude 에서 쓰던 <code>SKILL.md</code>, 또는 스킬 폴더를 통째로 묶은 <code>.zip</code>. "
-        "이름 · 설명은 SKILL.md 맨 위의 <code>name</code> · <code>description</code> 에서 읽습니다 (여러 줄 설명도 됩니다). "
-        "같은 이름이 있으면 새것으로 바꿉니다. 폴더 안의 참고 문서 · <b>파이썬 스크립트</b> · 서식 파일(.xlsx · .docx · "
-        "그림 …)도 같이 저장합니다. 스크립트는 서버가 아니라 <b>각자 PC 의 CV 에이전트가 실행</b>합니다 (실행 전에 "
-        "확인을 받습니다. 스크립트가 쓰는 패키지는 그 PC 의 파이썬에 깔려 있어야 합니다).</p>"
-        "<p class='muted'>사내 코워크에게 «이 스킬들 시스템으로 옮겨 줘» 처럼 시켜도 됩니다 (MCP <code>skill_save</code> · "
-        "<code>team_memo_save</code>, 시스템 설정 «팀 스킬 · 팀 메모 수정 허용» 이 켜져 있을 때). 지우기는 여기서만 합니다.</p>"
+        "<h3 style='font-size:15px;margin-top:18px'>스킬 업로드</h3>"
+        "<p class='muted'><code>SKILL.md</code> 파일이나 스킬 폴더를 압축한 <code>.zip</code>을 올리세요. "
+        "이름과 설명은 SKILL.md의 <code>name</code> · <code>description</code>에서 읽으며, 같은 이름은 덮어씁니다. "
+        "폴더 안의 참고 문서, 파이썬 스크립트, 서식 파일도 함께 저장됩니다.</p>"
+        "<p class='muted'>스크립트는 서버가 아닌 각자 PC의 CV 에이전트에서 승인 후 실행됩니다. "
+        "필요한 패키지는 해당 PC에 설치되어 있어야 합니다. "
+        "코워크에게 '이 스킬 시스템으로 옮겨 줘'라고 요청해도 됩니다 (삭제는 이 화면에서만 가능).</p>"
         "<form method='post' action='/admin/assistant/upload' enctype='multipart/form-data' class='mergebar'>"
-        "<input type='file' name='파일' accept='.md,.zip,.txt' required> <button>올리기</button></form>"
-        "<h3 style='font-size:15px;margin-top:18px'>직접 쓰기</h3>" + _스킬폼(None) + "</div>")
+        "<input type='file' name='파일' accept='.md,.zip,.txt' required> <button>업로드</button></form>"
+        "<h3 style='font-size:15px;margin-top:18px'>직접 작성</h3>" + _스킬폼(None) + "</div>")
     return _page("AI 스킬 · 팀 메모", 본문, me=me)
 
 

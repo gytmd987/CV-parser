@@ -11,8 +11,8 @@ function blockPreview(btn){
       카드.querySelector('.blockout').open = true;
       if(j.error){ 자리.innerHTML = ''; var p = document.createElement('p');
         p.className = 'flag'; p.textContent = j.error; 자리.appendChild(p);
-        말.textContent = '(저장 안 한 설정 — 오류)'; return; }
-      자리.innerHTML = j.html; 말.textContent = '(저장 안 한 설정 — 저장해야 반영됩니다)';
+        말.textContent = '(미리 보기 오류)'; return; }
+      자리.innerHTML = j.html; 말.textContent = '(미리 보기 · 저장해야 반영됩니다)';
       if(window.enhanceTables) enhanceTables();
     })
     .catch(function(){ alert('미리보기를 만들지 못했습니다.'); })
@@ -174,7 +174,7 @@ function showPicked(tb){
     bar.querySelector('.tcount').after(칸);
   }
   var n = tb.querySelectorAll('input[name=ids]:checked').length;
-  칸.textContent = n ? ' · 고른 사람 ' + n + '명' : '';
+  칸.textContent = n ? ' · 선택 ' + n + '명' : '';
 }
 
 function applyFilters(tb){
@@ -202,7 +202,7 @@ function applyFilters(tb){
   if(머리) 머리.checked = false;      // 걸러내면 전체선택도 풀린다
   showPicked(tb);
   var out = tb.__bar && tb.__bar.querySelector('.tcount');
-  if(out) out.textContent = (q || cols.length) ? (보임 + '줄 보임') : '';
+  if(out) out.textContent = (q || cols.length) ? (보임 + '행 표시') : '';
 }
 
 function sortBy(tb, idx, asc){
@@ -311,7 +311,7 @@ function openColMenu(tb, idx, th){
         if(!tr.classList.contains('hide')) 줄.push(tsvField(cellRaw(tr.cells[idx])));
       });
       copyText(줄.join('\n'));
-      toast('이 열을 복사했습니다. Ctrl+C 로 붙여넣으세요.');
+      toast('열을 복사했습니다. 원하는 곳에 붙여넣으세요.');
       closeColMenu();
     }
   });
@@ -375,7 +375,7 @@ function sortable(tb){
     if(th.querySelector('input')) return;              // 전체선택 칸은 빼고
     if(!headText(th)) return;
     th.classList.add('sortable');
-    th.title = '눌러서 정렬·추리기';
+    th.title = '클릭해 정렬 · 필터';
     th.addEventListener('click', function(ev){
       if(ev.target.tagName === 'A') return;
       openColMenu(tb, idx, th);
@@ -434,7 +434,7 @@ function rangeSelect(tb){
     document.body.style.userSelect = '';
     if(window.__rangeDragged && tb.__tsv){
       copyText(tb.__tsv);
-      toast(tb.querySelectorAll('td.sel').length + '칸 선택됨 — Ctrl+C 로 복사하세요');
+      toast(tb.querySelectorAll('td.sel').length + '칸 선택됨 · Ctrl+C로 복사');
     }
   });
 }
@@ -495,9 +495,9 @@ function roMarkBlank(card){
 function roToggle(btn){
   var card = btn.closest('.card');
   if(card.classList.contains('ro')){
-    card.classList.remove('ro'); btn.textContent = '읽기 모드로';
+    card.classList.remove('ro'); btn.textContent = '편집 완료';
   }else{
-    if(card.querySelector('.dirty')){ alert('고친 내용이 있어요. 먼저 «고친 내용 저장» 을 눌러 주세요.'); return; }
+    if(card.querySelector('.dirty')){ alert('저장하지 않은 변경 사항이 있습니다. 먼저 변경 사항 저장을 눌러 주세요.'); return; }
     roMarkBlank(card); card.classList.add('ro'); btn.textContent = '편집';
   }
 }

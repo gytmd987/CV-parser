@@ -246,7 +246,7 @@ def test_코워크가_스킬과_팀_메모를_옮기고_고친다(web_client):
 
     # 관리 화면: AI 가 고친 스크립트 표시 → 확인함
     sid = m.assistant.skill("paper-table2")["id"]
-    assert "AI 가 고친 스크립트" in c.get("/admin/assistant")
+    assert "AI 수정 · 확인 필요" in c.get("/admin/assistant")
     c.post("/admin/assistant/skill/ok", id=str(sid))
     assert not m.assistant.skill(sid)["고친이"].startswith("agent:")
     assert "AI 가 고친 스크립트" not in c.get("/admin/assistant")

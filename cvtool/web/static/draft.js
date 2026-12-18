@@ -11,7 +11,7 @@
     담기();
     /* 첨부 체크를 바꿔 다시 그리는 것은 확인창 없이 그냥 보낸다 */
     var 보내기 = e.submitter && e.submitter.name === 'send';
-    if(보내기 && !window.confirm('이 내용으로 보냅니다. 되돌릴 수 없습니다.')){
+    if(보내기 && !window.confirm('이 내용으로 발송합니다. 발송 후에는 취소할 수 없습니다.')){
       e.preventDefault();
     }
   });

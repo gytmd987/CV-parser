@@ -522,7 +522,7 @@ def test_copy_always_includes_headers(web):
 # --- 명칭 관리: 원래 표기를 감추지 않는다 ---------------------------------------
 def test_names_page_shows_every_spelling_as_a_row(web, names):
     page = web.get("/names?kind=" + urllib.parse.quote("소속"))
-    assert "<th>CV 에 적힌 표기</th>" in page
+    assert "<th>CV 표기</th>" in page
     assert "<th>같은 이름으로 묶인 표기</th>" in page
     assert "매칭 키" not in page                       # 정규화키는 화면에 안 낸다
     for 원문 in ("포항공과대학교", "포항공대", "서울대학교"):
@@ -817,7 +817,7 @@ def test_builtin_choice_field_has_no_edit_form(web):
     page = web.get("/fields")
     줄 = page.split("<td>현재_신분", 1)[1].split("</tr>", 1)[0]
     assert "/fields/choices" not in 줄
-    assert "추출 스키마" in 줄
+    assert "AI 분석 형식" in 줄
 
 
 def test_custom_choice_field_can_be_edited(web):
@@ -1038,13 +1038,13 @@ def 템플릿(web, request):
 def test_mail_tab_cannot_send_to_candidates(web, 템플릿):
     """메일 탭에서는 시험 발송까지만. 누가 서류 합격인지 거기서는 모른다."""
     page = web.get(f"/mail/test?id={템플릿.id}")
-    assert "여기서는 실제 지원자에게 못 보냅니다" in page
-    assert "시험 발송" in page
+    assert "지원자에게 보내려면" in page
+    assert "테스트 발송" in page
 
 
 def test_compose_needs_a_selection(web):
     코드, 본문 = web.post("/mail/compose", ids=[])
-    assert "고른 사람이 없습니다" in 본문
+    assert "선택한 지원자가 없습니다" in 본문
 
 
 def test_compose_shows_who_will_get_it(web, cid, 템플릿):
@@ -1054,8 +1054,8 @@ def test_compose_shows_who_will_get_it(web, cid, 템플릿):
     코드, 본문 = web.post("/mail/compose", ids=[cid], template=str(템플릿.id))
     assert "보낼 목록" in 본문
     assert "홍길동" in 본문 and "a@b.com" in 본문
-    assert "작성창 열기" in 본문
-    assert "한 번에 보내기" in 본문                  # 예전 방식은 옵션으로 남는다
+    assert "작성하기" in 본문
+    assert "일괄 발송" in 본문                  # 예전 방식은 옵션으로 남는다
 
 
 def test_sending_requires_typing_the_headcount(web, cid, 템플릿):
@@ -1433,10 +1433,10 @@ def test_empty_placeholders_no_longer_block_sending(web, cid):
     _, body = web.post("/mail/compose", ids=cid, template=str(tid))
     assert "못 보내는 사람" not in body         # 막지 않는다
     assert "빈 항목" in body                    # 목록에서 눈에 띄게 알린다
-    assert "작성창 열기" in body                 # 그래도 보낼 수 있다
+    assert "작성하기" in body                 # 그래도 보낼 수 있다
 
     작성창 = web.get(f"/mail/draft?tpl={tid}&id={cid}")
-    assert "빈 채로" in 작성창                   # 작성창에서 다시 알린다
+    assert "빈칸으로 발송" in 작성창                   # 작성창에서 다시 알린다
     assert "보내기" in 작성창
 
 
@@ -1460,7 +1460,7 @@ def test_detail_page_can_send_mail(web, cid):
 def test_detail_page_says_why_it_cannot_send(web, cid):
     """단추만 없어지면 왜 없는지 알 수가 없다."""
     page = web.get(f"/candidate?id={urllib.parse.quote(cid)}")
-    assert "이메일 주소가 없어 보낼 수 없습니다" in page
+    assert "이메일 주소가 없습니다" in page
 
 
 def test_the_mail_editor_can_edit_a_table_after_inserting_it(web):
@@ -1775,8 +1775,8 @@ def test_internal_mail_needs_no_applicant_address(web, cid, 내부템플릿):
     web.cell(id=cid, 항목="한글_이름", 새값="홍길동", 이전값="")
     _, 본문 = web.post("/mail/compose", ids=[cid], template=str(내부템플릿.id))
     assert "못 보내는 사람" not in 본문
-    assert "작성창에서 입력" in 본문                 # 받는 사람은 작성창에서
-    assert "한 번에 보내기가 없습니다" in 본문        # 한 통씩만 보낸다
+    assert "작성 시 입력" in 본문                 # 받는 사람은 작성창에서
+    assert "일괄 발송을 지원하지 않습니다" in 본문        # 한 통씩만 보낸다
 
 
 def test_draft_window_shows_everything_that_will_go(web, cid, 내부템플릿):
@@ -1785,7 +1785,7 @@ def test_draft_window_shows_everything_that_will_go(web, cid, 내부템플릿):
     assert "홍길동 지원자 CV" in 창                  # 자리표시자가 채워진 제목
     assert "name='to'" in 창 and "name='subject'" in 창
     assert "본문칸" in 창                            # 본문을 고칠 수 있다
-    assert "붙어서 나갈 파일" in 창                   # 첨부가 다 보인다
+    assert "첨부파일 " in 창                   # 첨부가 다 보인다
     assert "<header>" not in 창                      # 창이라 탭이 없다
 
 
@@ -1816,7 +1816,7 @@ def test_changing_the_attachment_boxes_does_not_send(web, cid, 내부템플릿):
     """첨부 체크만 바꾼 것은 다시 그리기지 발송이 아니다."""
     코드, 본문 = web.post("/mail/send/one", tpl=str(내부템플릿.id), id=cid,
                         to="a@corp.com", subject="제목", body="<p>글</p>")
-    assert "메일 쓰기" in 본문                        # 작성창을 다시 그렸다
+    assert "메일 작성" in 본문                        # 작성창을 다시 그렸다
     assert not web.module.mailing.history(cid)
 
 
@@ -1915,7 +1915,7 @@ def test_the_draft_form_takes_an_example_table(web):
     page = web.get(f"/dash/edit?id={did}")
     assert "name='예시'" in page                     # 붙여넣을 칸이 있다
     assert "엑셀에서 복사해" in page
-    assert "값은 예시로만 보고" in page               # 값을 베끼지 않는다고 알린다
+    assert "AI가 이 형태를 참고해" in page               # 값을 베끼지 않는다고 알린다
 
 
 def test_the_edit_page_carries_the_autocomplete_list(web):

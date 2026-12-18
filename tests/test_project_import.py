@@ -95,7 +95,7 @@ def test_웹에서_엑셀로_추가_갱신(web_client, tmp_path, monkeypatch):
     jobs.가져온과제파일().unlink(missing_ok=True)
     jobs.다듬은파일().unlink(missing_ok=True)
 
-    assert "엑셀로 과제 추가·갱신" in c.get("/match")
+    assert "엑셀로 과제 가져오기" in c.get("/match")
     엑셀 = _엑셀([{"과제번호": "P-1", "과제명": "식각", "부서": "식각팀"},
                  {"과제번호": "P-2", "과제명": "패키징", "부서": ""}], ["과제번호", "과제명", "부서"])
     코드, 화면 = _올리기(c, "/match/import", "새과제.xlsx", 엑셀)

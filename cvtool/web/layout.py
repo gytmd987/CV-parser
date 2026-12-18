@@ -203,11 +203,11 @@ main .toast{display:none}          /* 제자리로 옮기기 전에는 안 보�
  margin-bottom:16px;color:#6b4300}
 .done{background:#eaf8ef;border:0;padding:13px 16px;border-radius:var(--r-s);
  margin-bottom:16px;color:#0c5a2b}
-input[type=password],input[type=text],input[type=number],input[type=email],
+input:not([type]),input[type=password],input[type=text],input[type=number],input[type=email],
 input[type=search],input[type=date],input[type=time],select,textarea{padding:8px 12px;
  border:1px solid #ddd;border-radius:var(--r-i);font:inherit;font-size:14px;
  background:var(--card);color:var(--txt);transition:border-color .12s,box-shadow .12s}
-input[type=text]:focus,input[type=password]:focus,input[type=number]:focus,input[type=email]:focus,
+input:not([type]):focus,input[type=text]:focus,input[type=password]:focus,input[type=number]:focus,input[type=email]:focus,
 input[type=search]:focus,select:focus,textarea:focus{border-color:var(--ink);box-shadow:none;outline:none}
 input[type=file]{font-size:13.5px;color:var(--muted);max-width:100%}
 button+span.muted,.btn+span.muted{margin-left:10px}

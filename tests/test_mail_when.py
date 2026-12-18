@@ -241,7 +241,7 @@ def test_없는_조건은_저장할_때_걸러진다(web, 템플릿):
 def test_편집_화면에_조건_체크박스가_있다(web, 템플릿):
     _조건(web, 템플릿, "최종 합격")
     쪽 = web.get(f"/mail/template?id={템플릿.id}")
-    assert "보내야 하는 때" in 쪽
+    assert "발송 시점" in 쪽
     assert "name='when' value='서류 검토 불합격'" in 쪽
     assert "value='최종 합격' checked" in 쪽
 
@@ -257,12 +257,12 @@ def test_발송이력은_템플릿별로_나뉜다(web, 지원자, 템플릿):
 
 def test_조건이_없는_템플릿의_이력은_정하라고_안내한다(web, 템플릿):
     쪽 = web.get(f"/mail/log?tpl={템플릿.id}")
-    assert "보내야 하는 때가 안 정해져 있습니다" in 쪽
+    assert "발송 시점이 설정되지 않았습니다" in 쪽
 
 
 def test_이력_주소가_이상해도_전체가_나온다(web):
-    assert "보낸 기록" in web.get("/mail/log?tpl=abc")
-    assert "보낸 기록" in web.get("/mail/log?tpl=99999")
+    assert "발송 기록" in web.get("/mail/log?tpl=abc")
+    assert "발송 기록" in web.get("/mail/log?tpl=99999")
 
 
 def test_탭에_하위_목록이_붙는다(web):

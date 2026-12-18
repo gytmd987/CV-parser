@@ -36,7 +36,7 @@ def _선택지편집(col: str, 지금: list[str], action: str, 고정: tuple[str
     """
     보임 = " | ".join(v for v in 지금 if v)
     잠긴것 = (
-        "<br><span class='muted'>못 빼는 값: "
+        "<br><span class='muted'>기본 값(삭제 불가): "
         + html.escape(", ".join(v or "(빈칸)" for v in 고정)) + "</span>"
         if 고정 else ""
     )
@@ -119,34 +119,30 @@ def _fields_page(me: User, error: str = "", msg: str = "") -> bytes:
                 return 머리 + _선택지편집(col, 고를것, "/fields/choices") + 수식칸 + 꼬리
             return 머리 + 수식칸 + 꼬리
         if 구분 == "관리 정보":
-            return "<span class='muted'>자동 기록 (고치려면 지원자 상세 화면)</span>"
+            return "<span class='muted'>자동 기록 (지원자 상세에서 수정)</span>"
         if 구분 == "채용 현황":
             if col in STAGES:
                 return "선택" + _선택지편집(
                     col, 지금상태, "/recruit/statuses", 고정=FIXED_STATUSES,
-                    도움말="네 단계가 같은 목록을 씁니다",
+                    도움말="모든 단계에 같은 목록이 적용됩니다",
                 )
             if col in ("부서", "과제"):
-                return "<span class='muted'>조직에서 고른 값 (부서·과제 화면에서 관리)</span>"
+                return "<span class='muted'>부서 · 과제 목록에서 선택</span>"
             if col == "최종상태":
-                return "<span class='muted'>계산 결과 (단계 상태에서 정함)</span>"
+                return "<span class='muted'>자동 계산 (단계별 상태 기준)</span>"
             return "텍스트"
         if col in CHOICE_FIELDS:
             return ("선택 · " + html.escape(", ".join(v or "(빈칸)" for v in CHOICE_FIELDS[col]))
-                    + "<br><span class='muted'>추출 스키마에 걸려 있어 못 바꿉니다</span>")
+                    + "<br><span class='muted'>AI 분석 형식에 연결되어 변경할 수 없습니다</span>")
         if col in REGISTRY_FIELDS:
             return ("명칭 사전 " + html.escape(NAME_COLUMNS[col])
-                    + "<br><span class='muted'>사전에 없는 값을 적으면 "
-                    "<b>그 지원자만</b> 사전을 안 따라갑니다 "
-                    "(상세에서 «사전 따라가기» 로 되돌립니다)</span>")
+                    + "<br><span class='muted'>사전에 없는 값을 입력하면 해당 지원자만 사전 적용에서 제외됩니다</span>")
         if col.startswith(TIER_COLUMN_PREFIX):
-            return "<span class='muted'>계산 결과 (논문 목록에서 셈)</span>"
+            return "<span class='muted'>자동 계산 (논문 목록 기준)</span>"
         if col == REP_VENUE_COLUMN:
-            return ("<span class='muted'>계산 결과 (지원자 상세에서 고른 대표 논문 — 최우수 · 우수가 "
-                    "아닌 1저자 논문 — 을 최근 것부터)</span>")
+            return ("<span class='muted'>자동 계산 (지원자 상세에서 선택한 대표 논문, 최신순)</span>")
         if is_tier_venue(col):
-            return ("<span class='muted'>계산 결과 (그 등급의 1저자 논문을"
-                    " 최근 것부터. 이름·등급·IF 는 명칭 관리에서 정한 값)</span>")
+            return ("<span class='muted'>자동 계산 (해당 등급의 1저자 논문, 최신순 · 명칭 사전 기준)</span>")
         spec = field_spec(col)
         return html.escape(spec.도움말 or "텍스트")
 
@@ -171,14 +167,13 @@ def _fields_page(me: User, error: str = "", msg: str = "") -> bytes:
         if i == 첫숨김 + 1:
             rows.append(
                 "<tr class='grouphead'><td colspan='8'><b>숨긴 열</b> "
-                f"<span class='muted'>{len(숨은것)}개 — 표에 안 나옵니다. "
-                "숨김을 풀면 여기 순서대로 뒤에 붙습니다.</span></td></tr>"
+                f"<span class='muted'>{len(숨은것)}개 · 숨김을 해제하면 이 순서대로 표 뒤쪽에 추가됩니다.</span></td></tr>"
             )
         c = cfg.get(col, {})
         숨김중 = c.get("숨김") or 기본숨김(col, cfg)
         꼬리 = ""
         if 구분 == "채용 현황" and col not in 쓰는채용열:
-            꼬리 = " <span class='muted'>(지금 표에 없음)</span>"
+            꼬리 = " <span class='muted'>(현재 표에 없음)</span>"
         이름칸 = (
             # 이름을 입력칸에만 두면 표의 찾기·복사가 못 잡는다. 글자로도 남긴다.
             f"<div class='muted' style='font-size:11px'>{html.escape(col)}</div>"
@@ -226,7 +221,7 @@ def _fields_page(me: User, error: str = "", msg: str = "") -> bytes:
                else "<td class='muted'>-</td>")
             + "<td>" + (
                 "<form method='post' action='/fields/delete' style='display:inline'"
-                " onsubmit=\"return confirm('이 열과 여기 들어있던 모든 값이 지워집니다.')\">"
+                " onsubmit=\"return confirm('이 열과 열에 입력된 모든 값을 삭제합니다.')\">"
                 f"<input type='hidden' name='name' value='{html.escape(col)}'>"
                 "<button class='danger'>삭제</button></form>" if 추가열
                 else "<span class='muted'>-</span>"
@@ -250,39 +245,30 @@ def _fields_page(me: User, error: str = "", msg: str = "") -> bytes:
         " style='width:260px'"
         " placeholder='수식 (선택) 예: =IF(과제&lt;&gt;\"\",\"Y\",\"N\")'>"
         "<button type='submit'>추가</button></form>"
-        "<p class='muted'><b>구분</b>을 고르면 그 표에 붙습니다 — "
-        "<b>지원자 정보</b>는 지원자 목록·엑셀에, <b>채용 현황</b>은 채용 현황 표에. "
-        "유형에 따라 입력칸이 달라지고 형식이 강제됩니다. "
-        "<b>값은 사람이 채웁니다</b> — LLM 이 자동으로 채우지 않습니다.</p>"
-        "<p class='muted'><b>수식</b>을 걸면 칸이 비어 있는 사람은 수식 값이 나옵니다 "
-        "(표에는 <i>기울인 글씨</i>로). 예: <code>=IF(과제&lt;&gt;\"\",\"Y\",\"N\")</code> · "
+        "<p class='muted'><b>지원자 정보</b> 열은 지원자 목록과 엑셀에, <b>채용 현황</b> 열은 채용 현황 표에 추가됩니다. "
+        "추가한 열의 값은 직접 입력하며, AI가 자동으로 채우지 않습니다.</p>"
+        "<p class='muted'><b>수식</b>을 설정하면 값이 비어 있을 때 수식 결과가 기울임체로 표시됩니다. "
+        "직접 입력한 값이 우선합니다. 예: <code>=IF(과제&lt;&gt;\"\",\"Y\",\"N\")</code> · "
         "<code>=IF(저널_수&gt;=3,\"상\",\"하\")</code> · "
-        "<code>=TEXT(박사_졸업,\"yyyy.mm\")</code>. "
-        "<b>칸에 직접 적으면 그 값이 우선</b>이고, 칸을 지우면 다시 수식 값이 나옵니다. "
-        "다른 열 이름을 그대로 씁니다 (대시보드 목록과 같은 문법).</p></div>"
+        "<code>=TEXT(박사_졸업,\"yyyy.mm\")</code></p></div>"
 
-        + "<div class='card'><h2>표에 나갈 열 "
+        + "<div class='card'><h2>표 열 구성 "
         f"<span class='muted'>{html.escape(묶음요약)}</span></h2>"
         "<form method='post' action='/fields/columns' id='colform' class='mergebar'>"
-        "<button type='submit'>고친 내용 저장</button>"
-        "<span class='muted'><b>표에 나오는 순서 그대로</b> 늘어놨습니다. "
-        "줄을 <b>끌어서</b> 옮기거나 <b>↑ ↓</b> 를 누르고, 이름·숨김을 고친 뒤 "
-        "<b>한 번만</b> 누르세요.</span></form>"
+        "<button type='submit'>변경 사항 저장</button>"
+        "<span class='muted'>표에 표시되는 순서입니다. 행을 끌거나 ↑ ↓ 로 순서를 바꾸고, "
+        "수정이 끝나면 저장하세요.</span></form>"
         "<div class='scroll'><table data-name='표 항목' id='colorder'>"
         "<tr><th class='ctl' style='width:86px'>순서</th>"
         "<th>열 이름</th><th>구분</th><th>입력 형식</th>"
         "<th class='ctl'>표에 보일 이름</th><th>숨김</th>"
-        "<th title='켜면 그 칸에 여러 줄을 넣을 수 있습니다'>긴 글</th>"
+        "<th title='여러 줄 입력 허용'>긴 글</th>"
         "<th></th></tr>"
         + "".join(rows) + "</table></div>"
         + _COLORDER_JS +
-        "<p class='muted'>여기서 정한 이름·순서·숨김은 <b>화면과 엑셀에 함께</b> 적용됩니다. "
-        "<b>긴 글</b>을 켠 열은 표에서 칸을 눌렀을 때 여러 줄 상자가 "
-        "뜹니다 (Enter 는 줄바꿈, Ctrl+Enter 가 저장). 형식이 정해진 열은 "
-        "켤 수 없습니다. "
-        "고칠 수 있는 것과 없는 것의 경계는 하나입니다 — <b>형식 검사와 추출 스키마</b>. "
-        "단계 상태 목록과 추가한 열의 선택지·유형·이름은 고칠 수 있고, 지원자 정보 열의 "
-        "선택지는 추출 스키마에 걸려 있어 못 고칩니다. 안 쓰는 열은 <b>숨김</b>으로 두세요.</p>"
+        "<p class='muted'>열 이름 · 순서 · 숨김 설정은 화면과 엑셀에 함께 적용됩니다. "
+        "<b>긴 글</b>을 켠 열은 여러 줄 입력창이 열립니다 (Enter 줄바꿈 · Ctrl+Enter 저장). "
+        "AI 분석 형식에 연결된 기본 열은 선택지를 바꿀 수 없으니, 쓰지 않는 열은 숨김 처리하세요.</p>"
         "</div>" + _수식도우미(),
         me=me,
     )

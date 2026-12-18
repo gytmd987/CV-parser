@@ -113,20 +113,19 @@ def _관리화면(me: User, msg: str = "", err: str = "") -> bytes:
         f"{' disabled' if i == 0 else ''}>▲</button><button class='sec' name='쪽' value='아래'"
         f"{' disabled' if i == len(목록) - 1 else ''}>▼</button></form> "
         "<form method='post' action='/admin/tabs/delete' style='display:inline'"
-        " onsubmit=\"return confirm('이 탭을 지웁니다. 그 시스템은 그대로입니다.')\">"
-        f"<input type='hidden' name='id' value='{t['id']}'><button class='danger'>지우기</button></form>"
-        + (f" <a href='/ext?id={t['id']}'>열어 보기</a>" if t.get("열기") != "새창" else "")
+        " onsubmit=\"return confirm('이 탭을 삭제합니다. 연결된 시스템에는 영향이 없습니다.')\">"
+        f"<input type='hidden' name='id' value='{t['id']}'><button class='danger'>삭제</button></form>"
+        + (f" <a href='/ext?id={t['id']}'>미리 보기</a>" if t.get("열기") != "새창" else "")
         + "</td></tr>"
-        for i, t in enumerate(목록)) or "<tr><td colspan='4' class='muted'>아직 외부 탭이 없습니다.</td></tr>"
+        for i, t in enumerate(목록)) or "<tr><td colspan='4' class='muted'>추가한 탭이 없습니다.</td></tr>"
     return _page(
-        "외부 탭",
+        "외부 서비스 탭",
         _알림(msg=msg, err=err)
-        + "<div class='card'><h2>외부 탭</h2>"
-        "<p class='muted'>다른 시스템 화면을 이 시스템 탭 줄에 붙입니다. <b>기능 · 데이터는 합치지 않고 "
-        "보이는 것만</b> 같이 보입니다. 탭은 <b>관리자 · 채용담당자</b>에게만 보입니다.</p>"
-        "<p class='muted'><b>화면 안에 띄우기</b>는 위쪽 메뉴를 그대로 두고 아래에 그 시스템을 띄웁니다. "
-        "그 시스템이 다른 화면 안에 띄워지는 것을 막아 두었으면(X-Frame-Options · frame-ancestors) 빈 화면이 "
-        "나옵니다 — 그때는 «새 창으로 열기» 로 바꾸거나 그 시스템 설정을 고치세요.</p>"
+        + "<div class='card'><h2>외부 서비스 탭</h2>"
+        "<p class='muted'>다른 사내 시스템을 상단 탭에 연결합니다. 화면만 연결되고 데이터는 공유되지 않습니다. "
+        "관리자와 채용 담당자에게만 표시됩니다.</p>"
+        "<p class='muted'><b>화면 안에 띄우기</b>가 빈 화면으로 나오면 해당 시스템이 임베드를 막아 둔 것입니다. "
+        "이때는 <b>새 창으로 열기</b>를 선택하세요.</p>"
         "<form method='post' action='/admin/tabs/save' class='mergebar'>"
         "<input name='이름' placeholder='탭 이름 (예: 과제 관리)' required style='width:180px'>"
         "<input name='주소' placeholder='http://10.0.0.5:8080' required style='min-width:260px'>"

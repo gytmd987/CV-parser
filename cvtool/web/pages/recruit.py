@@ -131,9 +131,9 @@ def _연도탭(me: User, 연도: int | None) -> str:
     return ("<div class='bar' style='margin:0 0 8px;display:flex;flex-wrap:wrap;gap:4px;"
             "align-items:center'><b style='margin-right:6px'>입사 목표 연도</b>"
             + " ".join(조각)
-            + "<span class='tip' tabindex='0' data-tip='채용 건은 입사 목표 연도별로 따로 관리합니다.\n"
-              "연도 칸을 바꿔 저장하면 그 건이 단계 기록째로 다른 해로 옮겨 갑니다.\n"
-              "«전체» 는 사람마다 지금 진행 중인 건(가장 늦은 해)을 보여 줍니다.'>i</span></div>")
+            + "<span class='tip' tabindex='0' data-tip='채용은 입사 목표 연도별로 관리됩니다.\n"
+              "연도를 바꿔 저장하면 진행 기록과 함께 해당 연도로 이동합니다.\n"
+              "전체에서는 지원자별로 가장 최근 연도의 채용 건을 표시합니다.'>i</span></div>")
 
 
 def _recruit_page(me: User, sort: str = "", error: str = "", msg: str = "",
@@ -196,7 +196,7 @@ def _recruit_page(me: User, sort: str = "", error: str = "", msg: str = "",
                 cells.append(
                     f"<td class='ctl'><select form='recruitform'"
                     f" name='연도_{html.escape(cid)}' data-orig='{p.연도}'"
-                    f" title='바꿔 저장하면 이 채용 건이 단계 기록째로 그 해로 옮겨 갑니다'"
+                    f" title='연도를 바꿔 저장하면 진행 기록과 함께 해당 연도로 이동합니다'"
                     f" onchange='markDirty(this)'>{opts}</select></td>")
                 continue
             if col in STAGES and 수정가능:
@@ -257,7 +257,7 @@ def _recruit_page(me: User, sort: str = "", error: str = "", msg: str = "",
                 원 = 값(rec, col, 보임=False)
                 수식값 = 값(rec, col) if col in 수식들 and not 원.strip() else ""
                 v = html.escape(원)
-                안내 = html.escape(f"비워 두면 수식 값 ({수식값})" if col in 수식들
+                안내 = html.escape(f"비워 두면 수식 결과({수식값})가 표시됩니다" if col in 수식들
                                  else spec.도움말)
                 if spec.입력 == "select":
                     옵션 = "".join(
@@ -311,12 +311,12 @@ def _recruit_page(me: User, sort: str = "", error: str = "", msg: str = "",
     알림 = _알림(msg=msg)
     오류 = _알림(err=error)
     안내 = (
-        "배정된 과제의 지원자만 보입니다."
+        "배정된 과제의 지원자만 표시됩니다."
         if 보이는과제 is not None
-        else "열 제목을 눌러 정렬하고, 표 위 칸으로 걸러 봅니다. 불합격자는 항상 아래로 갑니다."
+        else "열 제목을 클릭해 정렬하거나 필터를 사용할 수 있습니다. 불합격자는 항상 아래에 표시됩니다."
     )
     if not (수정가능 or 담당자):
-        안내 += " 보기 전용입니다."
+        안내 += " 읽기 전용입니다."
     else:
         안내 += (" 지원자 정보 열은 여기서 고칠 수 없습니다 (지원자 목록에서 고치세요)."
               " <b>채용_비고</b>는 이번 채용에 대한 메모입니다 — 그 사람 자체에 대한"
@@ -340,16 +340,16 @@ def _recruit_page(me: User, sort: str = "", error: str = "", msg: str = "",
     )
     단추들 = []
     if 저장폼:
-        단추들.append("<button type='submit' form='recruitform'>고친 내용 저장</button>")
+        단추들.append("<button type='submit' form='recruitform'>변경 사항 저장</button>")
     if 메일폼:
         단추들.append("<button type='submit' form='mailform' class='sec'>"
-                    "선택한 사람에게 메일</button>")
+                    "선택한 지원자에게 메일 보내기</button>")
     저장바 = (
         메일폼 + 저장폼
         + "<div class='mergebar'>" + " ".join(단추들)
         + "<span class='muted'>"
-        + ("여러 줄을 고친 뒤 <b>한 번만</b> 누르세요. " if 저장폼 else "")
-        + ("메일은 체크한 사람에게만 가요." if 메일폼 else "")
+        + ("수정한 내용은 한 번에 저장됩니다. " if 저장폼 else "")
+        + ("메일은 선택한 지원자에게만 발송됩니다." if 메일폼 else "")
         + "</span></div>"
         if 단추들 else ""
     )
@@ -373,7 +373,7 @@ def _recruit_page(me: User, sort: str = "", error: str = "", msg: str = "",
     )
     # 표가 비어 있을 때는 빈 화면 안내가 같은 말을 하므로 두 번 쓰지 않는다.
     출처 = (
-        " <a href='/'>지원자 목록</a> 에서 <b>채용 시작</b>을 누른 사람만 여기 올라옵니다."
+        " <a href='/'>지원자 목록</a>에서 채용을 시작한 지원자만 표시됩니다."
         if rows and can(me, "지원자_목록") else ""
     )
     # 단계 요약 — 단계마다 몇 명이 어느 상태인지. 누르면 그 사람만 보인다.
@@ -394,7 +394,7 @@ def _recruit_page(me: User, sort: str = "", error: str = "", msg: str = "",
             시작안함 = 세기(i, "없음")
             요약.append(
                 f"<div class='stg'><b>{html.escape(단계)}</b>"
-                + ("".join(조각) or "<span class='muted'>아직 없음</span>")
+                + ("".join(조각) or "<span class='muted'>없음</span>")
                 + (f"<span class='muted' style='margin-left:4px'>· 시작 전 {시작안함}</span>"
                    if 시작안함 and 조각 else "") + "</div>")
     요약줄 = ("<div class='stsum'>" + "<span class='stg-arrow'>→</span>".join(요약)
@@ -433,10 +433,10 @@ def _recruit_columns_page(me: User) -> bytes:
     return _page(
         "표 열 구성",
         f"""<div class='card'><h2>채용 현황 표에 보일 열</h2>
-        <p class='muted'>체크한 열만 보입니다. 순서는 아래 칸에 쉼표로 적은 순서를 따릅니다.</p>
+        <p class='muted'>선택한 열만 표시됩니다. 순서를 바꾸려면 아래에 열 이름을 쉼표로 구분해 입력하세요.</p>
         <form method='post' action='/recruit/columns'>
           <div style='columns:3'>{항목}</div>
-          <p>순서(쉼표 구분, 비우면 체크 순서대로):<br>
+          <p>표시 순서 (비워 두면 위 선택 순서):<br>
           <input type='text' name='order' value='{html.escape(순서)}' style='width:100%'></p>
           <button type='submit'>저장</button>
           <a class='btn sec' href='/recruit'>취소</a>

@@ -79,13 +79,13 @@ def _curate_page(me: User, error: str = "", msg: str = "") -> bytes:
         + (" checked disabled" if f.필수 else
            (" checked" if (처음 or f.이름 in 고른필드) else ""))
         + f"> <b>{html.escape(f.라벨)}</b></label>"
-        + ("<br><span class='muted'>과제 이름이라 항상 남습니다</span>" if f.필수 else "")
+        + ("<br><span class='muted'>과제명은 항상 사용됩니다</span>" if f.필수 else "")
         + f"</td><td class='muted'>{html.escape(f.이름)}</td>"
         f"<td>{f.채운수}/{f.전체수} <span class='muted'>({f.비율}%)</span></td>"
         f"<td class='muted' title='{html.escape(f.예시)}'>"
         f"{html.escape(f.예시)}</td></tr>"
         for f in 필드
-    ) or "<tr><td colspan='4' class='muted'>읽은 필드가 없습니다.</td></tr>"
+    ) or "<tr><td colspan='4' class='muted'>항목이 없습니다.</td></tr>"
 
     과제줄 = []
     for 기본키, 원본 in 항목:
@@ -128,33 +128,30 @@ def _curate_page(me: User, error: str = "", msg: str = "") -> bytes:
     알림 = _알림(msg=msg)
     저장바 = (
         "<form method='post' action='/match/curate' id='curform' class='mergebar'>"
-        "<button type='submit'>고른 것만 남겨 저장</button>"
-        "<span class='muted'>원본은 그대로 두고 <b>다듬은 파일</b>을 새로 씁니다. "
-        "저장하면 매칭은 이 파일을 씁니다.</span></form>"
+        "<button type='submit'>선택 항목 저장</button>"
+        "<span class='muted'>원본은 유지하고 정리된 파일을 새로 만들어 매칭에 사용합니다.</span></form>"
         if 항목 else ""
     )
     지우기 = (
         "<form method='post' action='/match/curate/reset' style='margin-top:10px'"
-        " onsubmit=\"return confirm('다듬은 파일을 지웁니다. 매칭은 다시 원본을 씁니다.')\">"
-        "<button class='danger'>다듬은 파일 지우기</button>"
-        "<span class='muted'> 원본 파일은 지워지지 않습니다.</span></form>"
+        " onsubmit=\"return confirm('정리된 파일을 삭제합니다. 매칭에는 다시 원본 파일이 사용됩니다.')\">"
+        "<button class='danger'>정리된 파일 삭제</button>"
+        "<span class='muted'> 원본 파일은 유지됩니다.</span></form>"
         if 메타 else ""
     )
     return _page(
-        "과제 파일 다듬기",
+        "과제 파일 정리",
         알림 + 오류
         + "<div class='card'><h2>과제 파일</h2>" + 현황
-        + "<p class='muted'>원본에 매칭과 상관없는 항목이 많으면 여기서 걸러내세요. "
-        "프롬프트가 짧아지고 판단이 또렷해집니다.</p>"
-        + f"<p><a class='btn sec' href='/match'>과제 매칭으로</a></p>{지우기}</div>"
+        + "<p class='muted'>매칭과 관계없는 항목을 제외하면 AI 판단이 더 정확해집니다.</p>"
+        + f"<p><a class='btn sec' href='/match'>과제 매칭 정보</a></p>{지우기}</div>"
         + 저장바
-        + f"<div class='card'><h2>1. 남길 정보 고르기 <span class='muted'>필드 {len(필드)}종"
+        + f"<div class='card'><h2>1. 사용할 항목 선택 <span class='muted'>{len(필드)}개"
         "</span></h2>"
-        "<p class='muted'>채움 비율이 낮거나(작성자·문서버전 같은) 매칭과 상관없는 "
-        "필드는 빼세요.</p><div class='scroll'><table data-name='과제 필드'>"
-        "<tr><th>남길까</th><th>원본 필드명</th><th>채움</th><th>예시</th></tr>"
+        "<p class='muted'>작성자 · 문서 버전처럼 매칭과 관계없거나 값이 거의 없는 항목은 제외하세요.</p><div class='scroll'><table data-name='과제 필드'>"
+        "<tr><th>사용</th><th>원본 항목명</th><th>입력률</th><th>예시</th></tr>"
         + 필드줄 + "</table></div></div>"
-        + f"<div class='card'><h2>2. 남길 과제 고르기 <span class='muted'>"
+        + f"<div class='card'><h2>2. 사용할 과제 선택 <span class='muted'>"
         f"{len(과제줄)}개</span></h2>"
         "<div class='scroll'><table data-name='과제 고르기'>"
         "<tr><th style='width:34px'><input type='checkbox' title='전체 선택'"
@@ -184,12 +181,12 @@ def _projects_page(me: User, error: str = "", msg: str = "") -> bytes:
            else " <span class='pill p-대기중'>원본</span>")
         + "</td></tr>"
         f"<tr><th>읽은 과제</th><td>{len(목록)}개</td></tr>"
-        f"<tr><th>맞춰본 지원자</th><td>{store.matched_count()}명 "
+        f"<tr><th>매칭한 지원자</th><td>{store.matched_count()}명 "
         f"/ 전체 {store.count()}명</td></tr>"
         f"<tr><th>자동 매칭</th><td>{'켜짐' if settings.match_auto else '꺼짐'} "
         "<span class='muted'>(시스템 설정)</span></td></tr>"
-        f"<tr><th>비교 방식</th><td>과제 <b>전부</b>와 비교 · "
-        f"한 번에 {settings.match_batch}개씩 물어봄 "
+        f"<tr><th>비교 방식</th><td>전체 과제와 비교 · "
+        f"한 번에 {settings.match_batch}개씩 처리 "
         "<span class='muted'>(CVTOOL_MATCH_BATCH)</span></td></tr></table>"
     )
     과제줄 = "".join(
@@ -207,38 +204,33 @@ def _projects_page(me: User, error: str = "", msg: str = "") -> bytes:
     알림 = _알림(msg=msg)
     실행 = (
         "<form method='post' action='/match/all' class='mergebar'"
-        " onsubmit=\"return confirm('아직 안 맞춰본 지원자를 전부 맞춰 봅니다. "
-        "사람이 많으면 시간이 걸립니다. 진행할까요?')\">"
-        "<button type='submit'>안 맞춰본 지원자 맞춰보기</button>"
+        " onsubmit=\"return confirm('매칭하지 않은 지원자 전체를 매칭합니다. "
+        "인원이 많으면 시간이 걸릴 수 있습니다. 진행할까요?')\">"
+        "<button type='submit'>매칭 실행</button>"
         "<label class='muted'><input type='checkbox' name='again' value='1'> "
-        "이미 맞춰본 사람도 다시</label>"
-        "<span class='muted'>과제 파일을 고쳤으면 다시 돌리세요.</span></form>"
+        "이미 매칭한 지원자 포함</label>"
+        "<span class='muted'>과제 정보를 수정했다면 다시 실행하세요.</span></form>"
         if can(me, "지원자_등록") and 목록 else ""
     )
     return _page(
-        "과제 정보 관리",
+        "과제 매칭 정보",
         알림 + 오류
-        + "<div class='card'><p><a class='btn sec' href='/org'>부서·과제로</a></p></div>"
+        + "<div class='card'><p><a class='btn sec' href='/org'>← 부서 · 과제</a></p></div>"
         + "<div class='card'><h2>과제 파일</h2>" + 설정
-        + ("<p class='muted'>엑셀로 가져온 과제를 쓰고 있습니다 (<code>.env</code> 의 "
-           "<code>CVTOOL_PROJECTS_JSON</code> 파일은 처음 가져올 때 합쳐 넣었고, 그 뒤로는 안 씁니다).</p>"
+        + ("<p class='muted'>엑셀로 가져온 과제 목록을 사용 중입니다.</p>"
            if 가져온과제파일().is_file() else
-           "<p class='muted'>경로는 <code>.env</code> 의 "
-           "<code>CVTOOL_PROJECTS_JSON</code> 으로 정합니다. 상대경로는 "
-           "<b>CV-parser 폴더 기준</b>입니다. 아래 '엑셀로 과제 추가·갱신' 을 쓰면 그 뒤로는 "
-           "가져온 과제 파일을 씁니다.</p>")
-        + ("<p><a class='btn' href='/match/curate'>과제 파일 다듬기</a>"
-           "<span class='muted'> 원본에서 매칭에 쓸 과제·정보만 골라 둡니다.</span></p>"
+           "<p class='muted'>과제 파일 경로는 <code>.env</code>의 <code>CVTOOL_PROJECTS_JSON</code>에서 설정합니다. "
+           "아래에서 엑셀로 과제를 가져오면 이후에는 가져온 목록을 사용합니다.</p>")
+        + ("<p><a class='btn' href='/match/curate'>과제 파일 정리</a>"
+           "<span class='muted'> 매칭에 사용할 과제와 항목만 선택합니다.</span></p>"
            if can(me, "지원자_등록") else "")
         + "</div>"
         + (_가져오기카드() if can(me, "지원자_등록") else "")
-        + f"<div class='card'><h2>연구 과제 {len(목록)}개</h2><div class='scroll'>"
+        + f"<div class='card'><h2>연구 과제 <span class='muted'>{len(목록)}</span></h2><div class='scroll'>"
         "<table data-name='연구 과제'><tr><th>번호</th><th>과제명</th><th>키워드</th>"
         "<th>담당</th><th>설명</th></tr>" + 과제줄 + "</table></div></div>"
-        + "<div class='card'><h2>지원자 맞춰보기</h2>" + 실행
-        + "<p class='muted'>지원자마다 <b>모든 과제와 비교</b>합니다. 결과는 "
-        "<b>지원자 상세 화면</b>에서 봅니다 — 한 사람을 볼 때 같이 보는 게 "
-        "맞아서 따로 목록을 두지 않습니다.</p>"
+        + "<div class='card'><h2>지원자 매칭</h2>" + 실행
+        + "<p class='muted'>지원자별로 모든 과제와 비교하며, 결과는 지원자 상세 화면에서 확인할 수 있습니다.</p>"
         f"<pre class='rubric'>{html.escape(GRADE_RUBRIC)}</pre></div>",
         me=me,
     )
@@ -247,20 +239,19 @@ def _projects_page(me: User, error: str = "", msg: str = "") -> bytes:
 def _가져오기카드() -> str:
     되돌리기 = (
         "<form method='post' action='/match/import/reset' style='margin-top:10px'"
-        " onsubmit=\"return confirm('엑셀로 가져온 과제를 지우고 .env 의 과제 파일로 돌아갑니다. 진행할까요?')\">"
-        "<button class='danger'>가져온 과제 지우기</button>"
-        "<span class='muted'> .env 의 과제 파일로 돌아갑니다 (그 파일은 그대로 있습니다).</span></form>"
+        " onsubmit=\"return confirm('엑셀로 가져온 과제를 삭제하고 기본 과제 파일로 되돌립니다. 진행할까요?')\">"
+        "<button class='danger'>가져온 과제 삭제</button>"
+        "<span class='muted'> 기본 과제 파일로 되돌립니다.</span></form>"
         if 가져온과제파일().is_file() and settings.projects_json else "")
     return (
-        "<div class='card'><h2>엑셀로 과제 추가·갱신</h2>"
-        "<p class='muted'>한 줄에 과제 하나, <b>첫 줄은 항목 이름</b>(과제번호 · 과제명 · 부서 · 키워드 · "
-        "핵심기술 · 산출물 …). <b>과제번호가 같으면 엑셀에 값이 있는 칸만 고치고</b>, 없는 번호는 새로 넣습니다. "
-        "지우지는 않습니다. 번호 열이 없으면 과제명으로 맞춥니다 — 번호가 바뀌면 기존 매칭 결과와 이어지지 "
-        "않으니 번호 열을 넣어 주세요. 모르는 항목 이름도 버리지 않고 설명에 붙습니다.</p>"
+        "<div class='card'><h2>엑셀로 과제 가져오기</h2>"
+        "<p class='muted'>첫 줄에 항목 이름(과제번호 · 과제명 · 부서 · 키워드 등)을 넣고 한 줄에 과제 하나씩 작성하세요. "
+        "과제번호가 같으면 값이 있는 칸만 업데이트하고, 새 번호는 추가합니다. 기존 과제는 삭제되지 않습니다. "
+        "기존 매칭 결과와 연결하려면 과제번호 열을 꼭 넣어 주세요.</p>"
         "<form method='post' action='/match/import' enctype='multipart/form-data' class='mergebar'>"
         "<input type='file' name='file' accept='.xlsx,.csv' required>"
-        "<button type='submit'>읽어 보기</button><span class='muted'>바로 바뀌지 않습니다 — "
-        "무엇이 추가·갱신되는지 먼저 보여 드립니다.</span></form>" + 되돌리기 + "</div>")
+        "<button type='submit'>미리 보기</button><span class='muted'>반영 전에 "
+        "추가 · 변경될 내용을 먼저 보여 드립니다.</span></form>" + 되돌리기 + "</div>")
 
 
 def _가져오기_합치기(새것: list[dict]):
@@ -293,7 +284,7 @@ def _가져오기_합치기(새것: list[dict]):
         except projectsmod.ProjectsError as exc:
             다듬버림 = True
             알림.append("다듬은 과제 파일을 읽지 못해 지우고, 매칭은 새 과제 파일 전체를 씁니다 "
-                      f"(필요하면 '과제 파일 다듬기' 를 다시 하세요). ({exc})")
+                      f"(필요하면 과제 파일 정리를 다시 하세요). ({exc})")
     return 원본결과, 다듬결과, 다듬버림, 알림
 
 
@@ -328,25 +319,25 @@ def _미리보기(me: User, 새것: list[dict], 열들: list[str], 파일명: st
     추가줄 = "".join(f"<li>{html.escape(n)}</li>" for n in r.추가)
     본문 = (
         "".join(f"<div class='warn'>{html.escape(m)}</div>" for m in 알림)
-        + f"<div class='card'><h2>{html.escape(파일명)} — 과제 {len(새것)}개 읽음</h2>"
+        + f"<div class='card'><h2>{html.escape(파일명)} — 과제 {len(새것)}개</h2>"
         "<table><tr><th style='width:150px'>새로 추가</th>"
         f"<td><b>{len(r.추가)}개</b></td></tr>"
-        f"<tr><th>고침</th><td><b>{len(r.갱신)}개</b></td></tr>"
-        f"<tr><th>그대로</th><td>{len(r.같음)}개 <span class='muted'>(바뀐 칸 없음)</span></td></tr>"
-        f"<tr><th>반영 뒤 전체</th><td>{len(r.과제들)}개</td></tr></table>"
-        + ("<p class='muted'>다듬은 과제 파일에도 같이 반영합니다 (다듬을 때 고른 항목과 새 항목 이름만).</p>"
+        f"<tr><th>변경</th><td><b>{len(r.갱신)}개</b></td></tr>"
+        f"<tr><th>변경 없음</th><td>{len(r.같음)}개</td></tr>"
+        f"<tr><th>반영 후 전체</th><td>{len(r.과제들)}개</td></tr></table>"
+        + ("<p class='muted'>정리된 과제 파일에도 함께 반영됩니다.</p>"
            if 다듬r is not None else "")
         + "<form method='post' action='/match/import/apply' class='mergebar'>"
         f"<input type='hidden' name='rows' value='{html.escape(json.dumps(새것, ensure_ascii=False))}'>"
         f"<input type='hidden' name='name' value='{html.escape(파일명)}'>"
-        "<button type='submit'>이대로 반영</button>"
+        "<button type='submit'>반영하기</button>"
         "<a class='btn sec' href='/match'>취소</a></form></div>"
-        "<div class='card'><h2>항목 이름을 이렇게 읽었습니다</h2>"
-        "<table><tr><th>엑셀 첫 줄</th><th>쓰임</th></tr>" + 열표 + "</table></div>"
+        "<div class='card'><h2>항목 매핑</h2>"
+        "<table><tr><th>엑셀 항목</th><th>사용</th></tr>" + 열표 + "</table></div>"
         + (f"<div class='card'><h2>새로 추가 {len(r.추가)}개</h2><ul>{추가줄}</ul></div>" if 추가줄 else "")
-        + (f"<div class='card'><h2>고침 {len(r.갱신)}개</h2><ul>{갱신줄}</ul></div>" if 갱신줄 else "")
+        + (f"<div class='card'><h2>변경 {len(r.갱신)}개</h2><ul>{갱신줄}</ul></div>" if 갱신줄 else "")
     )
-    return _page("엑셀로 과제 추가·갱신", 본문, me=me)
+    return _page("엑셀로 과제 가져오기", 본문, me=me)
 
 
 @라우트("POST", '/match/import', 권한='지원자_등록')
@@ -439,7 +430,7 @@ def post_match_curate(self, me, path):
         다듬은파일(), 고른것, 출처=str(원본 or ""), 만든이=me.아이디,
     )
     과제목록(다시=True)
-    audit.record(me.아이디, "과제", str(저장위치), 항목="과제 파일 다듬기",
+    audit.record(me.아이디, "과제", str(저장위치), 항목="과제 파일 정리",
                  새값=f"과제 {len(고른것)}개 · 필드 {len(고른필드)}종")
     return self._redirect("/match/curate?msg=" + urllib.parse.quote(
         f"과제 {len(고른것)}개를 남겨 저장했습니다. 이제 매칭은 이 파일을 씁니다. "

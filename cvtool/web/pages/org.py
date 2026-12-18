@@ -21,15 +21,15 @@ def _org_hub_page(me: User) -> bytes:
     return _page(
         "부서·과제",
         "<div class='card'><h2>부서·과제</h2>"
-        "<p class='muted'>둘 중 무엇을 할지 고르세요.</p></div>"
+        "<p class='muted'>조직 구조와 매칭용 과제 정보를 관리합니다.</p></div>"
         "<div class='card'><h2><a href='/org/edit'>부서·과제 편집</a></h2>"
         f"<p class='muted'>부서 {len(auth.departments())}개 · "
-        f"과제 {len(auth.projects())}개 — 이름을 고치고, 새로 만들고, "
-        "과제 초대암호를 겁니다. 현업 계정이 배정되는 그 과제입니다.</p>"
+        f"과제 {len(auth.projects())}개 · 부서와 과제를 추가 · 수정하고 초대암호를 설정합니다. "
+        "현업 계정은 여기 있는 과제에 배정됩니다.</p>"
         "<p><a class='btn' href='/org/edit'>열기</a></p></div>"
-        "<div class='card'><h2><a href='/match'>과제 정보 관리</a></h2>"
-        f"<p class='muted'>연구 과제 파일 {len(목록)}개 — 매칭에 쓸 과제 파일을 "
-        "확인하고 다듬습니다. 지원자와 맞춰보는 것도 여기서 돌립니다.</p>"
+        "<div class='card'><h2><a href='/match'>과제 매칭 정보</a></h2>"
+        f"<p class='muted'>연구 과제 파일 {len(목록)}개 · 매칭에 사용할 과제 설명을 관리하고 "
+        "지원자 매칭을 실행합니다.</p>"
         "<p><a class='btn' href='/match'>열기</a></p></div>",
         me=me,
     )
@@ -77,7 +77,7 @@ def _users_page(me: User, error: str = "") -> bytes:
     안내 = (
         "관리자는 모든 역할을 만들 수 있습니다."
         if me.is_admin
-        else "채용담당자는 <b>현업 계정만</b> 만들 수 있습니다."
+        else "채용 담당자는 현업 계정만 만들 수 있습니다."
     )
     return _page(
         "계정 관리",
@@ -89,7 +89,7 @@ def _users_page(me: User, error: str = "") -> bytes:
         f"<select name='role'>{역할옵션}</select>"
         f"<select name='project'><option value=''>과제 배정(현업만)</option>{과제옵션}</select>"
         "<button type='submit'>추가</button></form>"
-        f"<p class='muted'>{안내} 현업은 배정된 과제의 지원자만 볼 수 있습니다.</p></div>"
+        f"<p class='muted'>{안내} 현업 계정은 배정된 과제의 지원자만 볼 수 있습니다.</p></div>"
         f"<div class='card'><h2>계정 {len(users)}개</h2><div class='scroll'>"
         "<table><tr><th>아이디</th><th>이름</th><th>역할</th><th>상태</th>"
         "<th>배정 과제</th><th>생성</th><th></th></tr>"
@@ -123,9 +123,9 @@ def _org_page(me: User, error: str = "") -> bytes:
             f"<td class='ctl'><input type='text' name='name' form='pf{p['id']}'"
             f" value='{html.escape(p['이름'])}' style='width:240px'></td>"
             f"<td class='ctl'><input type='password' name='invite' form='pf{p['id']}'"
-            " placeholder='바꿀 때만 입력' style='width:170px'"
+            " placeholder='변경할 때만 입력' style='width:170px'"
             " autocomplete='new-password'>"
-            + ("<br><span class='muted'>지금 걸려 있음</span>" if p["초대암호"]
+            + ("<br><span class='muted'>설정됨</span>" if p["초대암호"]
                else "<br><span class='muted'>없음</span>")
             + "</td>"
             f"<td class='w-sm'>{배정수.get(p['id'], 0)}명</td>"
@@ -136,12 +136,12 @@ def _org_page(me: User, error: str = "") -> bytes:
             "<button type='submit'>저장</button></form> "
             "<form method='post' action='/org/project/delete' style='display:inline'"
             f" onsubmit=\"return confirm('과제 \\'{html.escape(p['이름'])}\\' 를 "
-            f"삭제합니다. 배정된 지원자 {배정수.get(p['id'], 0)}명의 배정도 함께 "
-            "풀립니다.')\">"
+            f"삭제합니다. 배정된 지원자 {배정수.get(p['id'], 0)}명의 배정도 "
+            "해제됩니다.')\">"
             f"<input type='hidden' name='id' value='{p['id']}'>"
             "<button class='danger'>삭제</button></form></td></tr>"
             for p in 소속
-        ) or ("<tr><td colspan='4' class='muted'>아직 과제가 없습니다. "
+        ) or ("<tr><td colspan='4' class='muted'>과제가 없습니다. "
               "아래에서 추가하세요.</td></tr>")
 
         카드.append(
@@ -157,7 +157,7 @@ def _org_page(me: User, error: str = "") -> bytes:
             "<button type='submit'>부서명 저장</button></form>"
             "<form method='post' action='/org/dept/delete' style='display:inline'"
             f" onsubmit=\"return confirm('부서 \\'{html.escape(d['이름'])}\\' 와 "
-            f"그 아래 과제 {len(소속)}개를 삭제합니다. 배정도 함께 풀립니다.')\">"
+            f"소속 과제 {len(소속)}개를 삭제합니다. 지원자 배정도 해제됩니다.')\">"
             f"<input type='hidden' name='id' value='{d['id']}'>"
             "<button class='danger'>부서 삭제</button></form>"
             f"<span class='muted'>과제 {len(소속)}개 · 배정된 지원자 {사람}명</span>"
@@ -179,15 +179,15 @@ def _org_page(me: User, error: str = "") -> bytes:
     오류 = _알림(err=error)
     본문 = (
         "<div class='card'><h2>부서 추가 "
-        "<span class='muted'>과제는 부서에 속합니다</span></h2>" + 오류
+        "<span class='muted'>과제는 부서 아래에 추가합니다</span></h2>" + 오류
         + "<form method='post' action='/org/dept/add'"
         " style='display:flex;gap:8px;flex-wrap:wrap'>"
         "<input type='text' name='name' placeholder='부서 이름' required"
         " style='width:240px'>"
         "<button type='submit'>추가</button>"
-        "<a class='btn sec' href='/org'>부서·과제로</a></form>"
-        "<p class='muted'>현업 계정은 <b>과제</b>에 배정됩니다. 초대암호를 걸면 "
-        "그 암호를 아는 사람만 그 과제로 계정을 만들 수 있습니다.</p></div>"
+        "<a class='btn sec' href='/org'>돌아가기</a></form>"
+        "<p class='muted'>현업 계정은 과제 단위로 배정됩니다. 초대암호를 설정하면 "
+        "암호를 아는 사람만 해당 과제로 가입할 수 있습니다.</p></div>"
         + ("".join(카드) or "<div class='card muted'>부서를 먼저 추가하세요.</div>")
     )
     return _page("부서·과제 편집", 본문, me=me)

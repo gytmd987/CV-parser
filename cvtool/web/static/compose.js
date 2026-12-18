@@ -13,6 +13,6 @@ function 보냄표시(cid, 글){
   var 칸 = 줄.querySelector('.보냄칸');
   if(칸) 칸.innerHTML = "<b class='ok'>" + (글 || '보냄') + "</b>";
   var 단추 = 줄.querySelector('button');
-  if(단추){ 단추.disabled = true; 단추.textContent = '보냄'; }
+  if(단추){ 단추.disabled = true; 단추.textContent = '발송 완료'; }
   토스트((줄.cells[0].textContent || '') + ' — 보냈습니다.');
 }

@@ -139,29 +139,29 @@ def _find_page(me: User, 과제키: str, q: str, 최소: int) -> bytes:
            "<th class='pname'>이름</th>"
            + ("<th>등급</th><th>판단 사유</th>" if 과제키 else "")
            + "<th>보유기술</th><th>박사</th><th>현재 소속</th>")
-    묶음 = (("<button formaction='/mail/compose'>선택한 사람에게 메일</button> "
+    묶음 = (("<button formaction='/mail/compose'>메일 보내기</button> "
             if can(me, "메일_발송") else "")
            + (채용연도고르개() + " <button formaction='/candidates/start' class='sec'>채용 시작</button>"
               if can(me, "채용현황_수정") else ""))
     요약 = (f"<p class='muted'><b>{len(결과)}명</b>"
-          + (f" · {html.escape(고른과제.이름)} 기준 잘 맞는 순" if 고른과제 else "")
-          + (f" · 키워드 «{html.escape(' '.join(낱말))}» 가 모두 든 사람" if 낱말 else "")
-          + (f" · 그중 {안맞춰봄}명은 아직 맞춰 보지 않았습니다 "
-             "(<a href='/match'>과제 정보 (매칭)</a> 에서 맞춰 볼 수 있습니다)"
+          + (f" · {html.escape(고른과제.이름)} 적합도순" if 고른과제 else "")
+          + (f" · 키워드 '{html.escape(' '.join(낱말))}' 포함" if 낱말 else "")
+          + (f" · 매칭 전 {안맞춰봄}명 "
+             "(<a href='/match'>과제 매칭 정보</a>에서 실행)"
              if 안맞춰봄 else "")
-          + (" · 앞의 300명만 보입니다" if len(결과) > 300 else "")
+          + (" · 상위 300명만 표시" if len(결과) > 300 else "")
           + "</p>")
     돌아올곳 = "/find?" + urllib.parse.urlencode(
         {k: v for k, v in (("key", 과제키), ("q", q), ("min", str(최소) if 최소 else "")) if v})
     if not 결과:
-        표 = ("<div class='empty'><b>맞는 사람이 없어요.</b>"
+        표 = ("<div class='empty'><b>조건에 맞는 지원자가 없습니다.</b>"
              "<span>키워드를 줄이거나 등급 기준을 낮춰 보세요.</span></div>")
     else:
         표 = (
             "<form method='post' action='/candidates/start' class='selform'>"
             f"<input type='hidden' name='back' value='{html.escape(돌아올곳)}'>"
-            "<div class='selbar'><span class='selnone muted'>왼쪽 칸을 체크하면 메일 보내기 · "
-            "채용 시작을 한꺼번에 할 수 있어요.</span>"
+            "<div class='selbar'><span class='selnone muted'>지원자를 선택하면 메일 발송 · "
+            "채용 시작을 한 번에 할 수 있습니다.</span>"
             f"<span class='selsome'><b class='selcount'>0명</b> 선택됨 {묶음}</span></div>"
             "<div class='scroll'><table data-name='과제로 찾기'>"
             f"<tr>{머리글}</tr>{''.join(줄들)}</table></div></form>"
@@ -172,8 +172,8 @@ def _find_page(me: User, 과제키: str, q: str, 최소: int) -> bytes:
 
 def _머리(고르기: str) -> str:
     return ("<div class='card'><h1 class='pt'>과제로 사람 찾기</h1>"
-            "<p class='muted'>새 과제가 열렸을 때 «예전 지원자 중 누가 맞지?» 를 찾는 곳입니다. "
-            "등급은 이미 맞춰 본 결과를 씁니다 — 이름을 누르면 상세에서 판단 근거를 볼 수 있습니다.</p>"
+            "<p class='muted'>새 과제에 맞는 지원자를 기존 인재풀에서 찾습니다. "
+            "등급은 과제 매칭 결과 기준이며, 이름을 클릭하면 판단 근거를 볼 수 있습니다.</p>"
             + 고르기 + "</div>")
 
 

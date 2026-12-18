@@ -461,32 +461,32 @@ def _dash_list_page(me: User, error: str = "", msg: str = "") -> bytes:
            f"<input type='hidden' name='id' value='{d.id}'>"
            "<button class='sec'>복제</button></form> "
            + ("<form method='post' action='/dash/delete' style='display:inline'"
-              " onsubmit=\"return confirm('이 대시보드를 휴지통으로 보냅니다. 휴지통에서 되살릴 수 있습니다.')\">"
+              " onsubmit=\"return confirm('대시보드를 휴지통으로 이동합니다. 휴지통에서 복원할 수 있습니다.')\">"
               f"<input type='hidden' name='id' value='{d.id}'>"
               "<button class='danger'>삭제</button></form>"
               if _대시_지울수있나(me, d) else "")
            if 편집 else "")
         + "</td></tr>"
         for d in 보드
-    ) or "<tr><td colspan='5' class='muted'>아직 만든 대시보드가 없습니다.</td></tr>"
+    ) or "<tr><td colspan='5' class='muted'>대시보드가 없습니다. 위에서 새로 만들어 보세요.</td></tr>"
     휴지통 = boards.trash()
     휴지통줄 = "".join(
         f"<tr><td>{html.escape(d.지운이름 or d.이름)}</td>"
         f"<td class='muted'>{html.escape(d.지운일시)} · {html.escape(d.지운이 or '-')}</td>"
         f"<td class='muted'>{html.escape(d.만든이 or '-')}</td><td>"
         "<form method='post' action='/dash/restore' style='display:inline'>"
-        f"<input type='hidden' name='id' value='{d.id}'><button class='sec'>되살리기</button></form> "
+        f"<input type='hidden' name='id' value='{d.id}'><button class='sec'>복원</button></form> "
         + ("<form method='post' action='/dash/purge' style='display:inline'"
-           " onsubmit=\"return confirm('완전히 지웁니다. 되돌릴 수 없습니다.')\">"
+           " onsubmit=\"return confirm('영구 삭제합니다. 복원할 수 없습니다.')\">"
            f"<input type='hidden' name='id' value='{d.id}'>"
-           "<button class='danger ghost'>완전히 지우기</button></form>"
+           "<button class='danger ghost'>영구 삭제</button></form>"
            if _대시_지울수있나(me, d) else "")
         + "</td></tr>"
         for d in 휴지통)
     휴지통칸 = (
         f"<div class='card'><details><summary><b>휴지통</b> <span class='muted'>{len(휴지통)}개</span>"
         "</summary><div class='scroll' style='margin-top:8px'><table><tr><th>이름</th>"
-        "<th>지운 때 · 지운 사람</th><th>만든 사람</th><th></th></tr>"
+        "<th>삭제 일시 · 삭제한 사람</th><th>만든 사람</th><th></th></tr>"
         + 휴지통줄 + "</table></div></details></div>"
         if 휴지통 and 편집 else "")
 
@@ -509,8 +509,7 @@ def _dash_list_page(me: User, error: str = "", msg: str = "") -> bytes:
         + f"<div class='card'><h2>전체 대시보드 <span class='muted'>{len(보드)}</span></h2><div class='scroll'>"
         "<table data-name='대시보드'><tr><th>이름</th><th>설명</th><th>블록</th>"
         "<th>수정</th><th></th></tr>" + rows + "</table></div>"
-        "<p class='muted'>삭제는 <b>만든 사람과 관리자만</b> 할 수 있고, 지운 것은 "
-        "휴지통으로 가서 되살릴 수 있습니다.</p></div>" + 휴지통칸,
+        "<p class='muted'>삭제는 만든 사람과 관리자만 할 수 있으며, 삭제한 대시보드는 휴지통에서 복원할 수 있습니다.</p></div>" + 휴지통칸,
         me=me,
     )
 
@@ -619,8 +618,7 @@ def _블록그리기(b, rows, 축값, 아는열) -> str:
         받기 = (f"<a class='btn sec' href='/dash/sheet.xlsx?block={b.id}'>"
               "엑셀 내려받기</a>")
         return (f"<div class='card'><h2>{html.escape(b.제목)}</h2>{경고}"
-                f"<p>{받기} <span class='muted'>복사(Ctrl+C)는 값만 옮깁니다. "
-                "색·굵기·병합까지 그대로 받으려면 엑셀로 받으세요.</span></p>"
+                f"<p>{받기} <span class='muted'>서식까지 그대로 가져가려면 엑셀로 내려받으세요.</span></p>"
                 f"{표}</div>")
 
     if b.종류 == "글":
@@ -888,7 +886,7 @@ def _dash_who_page(me: User, params: dict) -> bytes:
         수식 = b.칸.get(_칸키(행, 열), "")
     f = _드릴대상(수식, 값찾기)
     if f is None:
-        몸 = "<p class='muted'>이 칸은 사람을 세는 집계 하나가 아니라서 누구인지 보여줄 수 없습니다.</p>"
+        몸 = "<p class='muted'>이 셀은 인원 집계가 아니라서 명단을 표시할 수 없습니다.</p>"
         사람 = []
     else:
         못찾음 = ""
@@ -898,7 +896,7 @@ def _dash_who_page(me: User, params: dict) -> bytes:
                                    현재칸=행 if b.종류 == "시트" else None)
             if 찾은 is None:
                 # 조용히 «0명» 을 띄우면 정말 0명인지 못 찾은 건지 모른다.
-                못찾음 = ("<p class='flag'>명단을 계산하지 못했습니다 — "
+                못찾음 = ("<p class='flag'>명단을 계산하지 못했습니다: "
                        f"{html.escape(까닭)}</p>")
             사람 = 찾은 or []
             나무, _짝 = S.조건집계짜임(f)
@@ -920,7 +918,7 @@ def _dash_who_page(me: User, params: dict) -> bytes:
             for r in 사람)
         몸 = 못찾음 + (f"<div class='scroll'><table data-name='{html.escape(b.제목 or '명단')}'>"
               "<tr>" + "".join(f"<th>{html.escape(c)}</th>" for c in 보일열) + "</tr>"
-              + (줄 or f"<tr><td colspan='{len(보일열)}' class='muted'>해당하는 사람이 없습니다.</td></tr>")
+              + (줄 or f"<tr><td colspan='{len(보일열)}' class='muted'>해당하는 지원자가 없습니다.</td></tr>")
               + "</table></div>")
     # 시트는 **이 수식이 읽은 칸 값**과 시트에 보였던 값을 같이 적는다. 숫자와
     # 명단 수가 어긋나면 어디서 갈렸는지 화면에서 바로 보인다.
@@ -930,28 +928,28 @@ def _dash_who_page(me: User, params: dict) -> bytes:
         보인값 = 값찾기(행)
         조각 = [f"{a} = «{값찾기(a)}»" for a in 참조[:6]]
         if 조각:
-            풀이 += ("<p class='muted'>읽은 칸: " + html.escape(" · ".join(조각)) + "</p>")
+            풀이 += ("<p class='muted'>참조한 셀: " + html.escape(" · ".join(조각)) + "</p>")
         if (f is not None and str(보인값).replace(".0", "").strip().isdigit()
                 and re.fullmatch(r"\s*=\s*COUNTIFS?\s*\(.*\)\s*", S.고정떼기(수식),
                                  re.I | re.S)
                 and int(float(보인값)) != len(사람)):
             풀이 += (f"<p class='flag'>시트에는 <b>{html.escape(str(보인값))}</b> 으로 "
-                   f"보이는데 명단은 {len(사람)}명입니다. 이 화면을 캡처해 알려 주세요.</p>")
+                   f"표시되지만 명단은 {len(사람)}명입니다. 이 화면을 관리자에게 알려 주세요.</p>")
     어디 = " × ".join(x for x in (행, 열) if x)
     뒤로 = f"/dash/view?id={b.dashboard_id}" + "".join(
         f"&{키}={urllib.parse.quote(거르개[열이름])}"
         for 키, 열이름, _축 in 대시거르개_목록 if 열이름 in 거르개)
     return _page(
-        f"{b.제목 or '명단'} — 누구인지",
+        f"{b.제목 or '명단'} — 명단",
         f"<div class='card'><h2>{html.escape(b.제목 or '명단')}"
         + (f" <span class='muted'>{html.escape(어디)}</span>" if 어디 else "")
         + f" <span class='muted'>{len(사람)}명</span></h2>"
-        f"<p><a class='btn sec' href='{뒤로}'>← 대시보드로</a> "
+        f"<p><a class='btn sec' href='{뒤로}'>← 대시보드</a> "
         f"<code>{html.escape(수식)}</code>"
-        + (f" <span class='muted'>거름: {html.escape(', '.join(f'{k}={v}' for k, v in 거르개.items()))}</span>"
+        + (f" <span class='muted'>필터: {html.escape(', '.join(f'{k}={v}' for k, v in 거르개.items()))}</span>"
            if 거르개 else "")
         + "</p>"
-        + ("<p class='muted'>비율(PCT)은 <b>조건에 맞은 사람</b>(분자)을 보여 줍니다.</p>"
+        + ("<p class='muted'>비율(PCT)은 조건에 맞는 지원자(분자)만 표시합니다.</p>"
            if f is not None and not isinstance(f, str) and f.함수 == "PCT" else "")
         + 풀이 + 몸 + "</div>",
         me=me,
@@ -1148,8 +1146,8 @@ def _dash_view_page(did: int, me: User, 거르개: dict | None = None) -> bytes:
         조각.append("<div class='tiles'>" + "".join(타일) + "</div>")
     몸 = "".join(조각)
     if not 블록들:
-        몸 = ("<div class='card'><p class='muted'>블록이 없습니다. "
-              f"<a href='/dash/edit?id={did}'>편집</a> 에서 추가하세요.</p></div>")
+        몸 = ("<div class='card'><p class='muted'>아직 블록이 없습니다. "
+              f"<a href='/dash/edit?id={did}'>편집</a>에서 표나 차트를 추가하세요.</p></div>")
 
     def 고르개(키: str, 열: str, 축: str) -> str:
         값들 = 전체축.get(축) or []
@@ -1163,13 +1161,13 @@ def _dash_view_page(did: int, me: User, 거르개: dict | None = None) -> bytes:
         "<form method='get' action='/dash/view' class='bar' style='margin:0'>"
         f"<input type='hidden' name='id' value='{did}'>"
         + "".join(고르개(*x) for x in 대시거르개_목록)
-        + (f"<a class='btn sec' href='/dash/view?id={did}'>거르개 풀기</a>" if 거르개 else "")
-        + "<span class='tip' tabindex='0' data-tip='고르면 모든 블록이 그 사람들로 다시 계산돼요.\n"
-          "이 주소를 즐겨찾기해 두면 같은 조건으로 다시 열려요.'>i</span>"
+        + (f"<a class='btn sec' href='/dash/view?id={did}'>필터 초기화</a>" if 거르개 else "")
+        + "<span class='tip' tabindex='0' data-tip='필터를 바꾸면 모든 블록이 다시 계산됩니다.\n"
+          "이 주소를 즐겨찾기하면 같은 조건으로 바로 열 수 있습니다.'>i</span>"
         "</form>"
     )
     기준 = (f"지원자 목록 {len(rows.지원자)}명 · 채용 중 {len(rows.채용)}명 기준"
-          + (f" <b>(거름: {html.escape(', '.join(f'{k}={v}' for k, v in 거르개.items()))})</b>"
+          + (f" <b>(필터: {html.escape(', '.join(f'{k}={v}' for k, v in 거르개.items()))})</b>"
              if 거르개 else ""))
     return _page(
         d.이름,
@@ -1402,9 +1400,8 @@ def _조건서식편집(b, 미리볼사람: str = "") -> str:
         "<th class='ctl' style='width:120px'></th></tr>"
         + "".join(줄(r) for r in (b.조건서식 + [빈줄]))
         + "</table></div>"
-        "<p class='muted'>규칙은 <b>위에서부터</b> 보다가 처음 맞는 것을 씁니다. "
-        "칸 규칙이 줄 규칙을 이깁니다. 조건은 문장 수식과 같은 문법이고 "
-        "<b>참/거짓</b>을 냅니다 — "
+        "<p class='muted'>위에서부터 처음 일치하는 규칙이 적용되며, 셀 규칙이 행 규칙보다 우선합니다. "
+        "조건은 참/거짓을 반환하는 수식으로 작성합니다. 예: "
         "<code>=최종상태=&quot;불합격&quot;</code>, "
         "<code>=저널_주저자_수&gt;=5</code>, "
         "<code>=AND(검토_필요=&quot;Y&quot;, 부서=&quot;공정&quot;)</code>. "
@@ -1441,12 +1438,9 @@ def _표모양편집(b) -> str:
         "<label class='rt-lbl'><input type='checkbox' name='headbgoff'"
         + ("" if b.머리배경 else " checked") + "> 기본색</label>"
         "</p>"
-        "<p class='muted'>칸 구분이 안 되면 <b>격자</b>를 켜세요 (진한 검정 실선). "
-        "줄이 많으면 <b>줄무늬</b>가, 한 화면에 더 담고 싶으면 <b>촘촘히</b>가 "
-        "도움이 됩니다.</p>"
-        "<p class='muted'><b>내용에 맞춤</b>은 칸을 억지로 줄이지 않고, 넘치면 "
-        "<b>가로로 스크롤</b>합니다 — 열이 많을 때 이쪽이 읽힙니다 (목록은 기본). "
-        "<b>창에 맞춤</b>은 화면 폭을 나눠 갖느라 글자가 잘립니다.</p>"
+        "<p class='muted'><b>격자</b>는 셀 구분선을, <b>줄무늬</b>는 행 구분을, <b>촘촘히</b>는 한 화면에 더 많은 행을 보여 줍니다.</p>"
+        "<p class='muted'><b>내용에 맞춤</b>은 열이 많으면 가로로 스크롤되고, "
+        "<b>창에 맞춤</b>은 화면 폭에 맞추는 대신 긴 글자가 잘릴 수 있습니다.</p>"
         "</details>"
     )
 
@@ -1488,9 +1482,7 @@ def _열너비편집(b, 이름들: list[str], 줄이름칸: bool = True) -> str:
         "<b style='padding-top:5px'>열 너비</b>"
         f"<span style='display:flex;flex-wrap:wrap;gap:2px 6px;flex:1'>{줄}</span>"
         "<span class='wsum muted' style='padding-top:5px'></span></p>"
-        "<p class='muted' style='margin-top:-4px'>px 단위. <b>전부 채우면</b> 표"
-        " 폭이 그 합이 됩니다 — 화면보다 넓으면 가로로 스크롤합니다."
-        " 하나라도 비우면 남은 자리를 나눠 갖습니다.</p>"
+        "<p class='muted' style='margin-top:-4px'>단위는 px입니다. 비워 둔 열은 남은 폭을 나눠 가집니다.</p>"
     )
 
 
@@ -1601,14 +1593,13 @@ def _시트편집(b) -> str:
         + 단추("열삽입", "열 삽입", "고른 열 왼쪽에 끼웁니다 (안 골랐으면 맨 오른쪽)")
         + 단추("열삭제", "열 삭제", "고른 열을 뺍니다")
         + "<span class='sep'></span>"
-        + "<label class='muted' title='보기 화면에서 연한 격자선을 숨깁니다."
-          " 내가 그은 테두리만 남습니다 (A·B·1·2 머리글은 보기에 늘 안 나옵니다)'>"
+        + "<label class='muted' title='보기 화면에서 기본 격자선을 숨기고 직접 지정한 테두리만 표시합니다.'>"
           "<input type='checkbox' data-sheet='격자숨김'"
         + (" checked" if b.시트격자숨김 else "") + "> 보기에서 격자선 숨기기</label>"
         + "<span class='sep'></span>"
-        + "<label class='muted' title='보기 화면과 엑셀 내려받기에 이 범위만 나갑니다."
-          " 비우면 전체. 범위 밖 칸은 계산용으로 써도 됩니다 (편집에서는 흐리게 보입니다)'>"
-          "보일 범위 <input type='text' data-sheet='보일범위' style='width:84px'"
+        + "<label class='muted' title='보기 화면과 엑셀 내려받기에 이 범위만 표시됩니다."
+          " 비우면 전체가 표시되며, 범위 밖 셀은 계산용으로 쓸 수 있습니다.'>"
+          "표시 범위 <input type='text' data-sheet='보일범위' style='width:84px'"
           f" placeholder='전체' value='{html.escape(b.설정.get('보일범위') or '')}'></label>"
         + 단추("보일범위고름", "고른 칸으로", "지금 고른 네모를 보일 범위로 정합니다")
         + "</div>"
@@ -1623,17 +1614,17 @@ def _시트편집(b) -> str:
         f"<input type='text' name='title' value='{html.escape(b.제목)}'"
         " placeholder='블록 제목' style='width:280px'> "
         "<button type='submit' name='끝' value='1'>이 블록 저장</button> "
-        "<span class='sheetstate muted'>Ctrl+S 로도 저장합니다</span></p>"
+        "<span class='sheetstate muted'>Ctrl+S로 저장</span></p>"
         + 도구막대
         # 시트는 집계·행함수·열 이름을 **다 쓴다**(`data-kind='sheet'`).
         # 여러 줄을 담을 수 있어야 한다 (Alt+Enter 로 칸 안 줄바꿈). 그래서
         # <input> 이 아니라 <textarea> 다. 한 줄로 시작해 적는 만큼 늘어난다.
         + "<p><textarea class='sheetfx fx' data-kind='sheet' rows='1'"
-          " placeholder='칸을 고르고 바로 치거나 여기에 적으세요 · 칸 안 줄바꿈은 Alt+Enter"
+          " placeholder='셀을 선택하고 바로 입력하거나 여기에 입력하세요 · 셀 안 줄바꿈은 Alt+Enter"
           " (예: =COUNTIFS(부서,\"소재분석\") 또는 =B2/B3*100)' disabled></textarea></p>"
         + f"<div class='sheetwarn'>{경고}</div>"
         + f"<div class='sheetgrid' tabindex='0' style='outline:none'>{표}</div>"
-        + "<details class='muted'><summary>쓰는 법</summary>"
+        + "<details class='muted'><summary>사용 방법</summary>"
           "<ul style='margin:6px 0 0 18px'>"
           "<li>칸을 고르고 <b>바로 치면</b> 적기 시작합니다. <b>Alt+Enter</b> 칸 안 줄바꿈 · "
           "<b>Enter</b> 아래로 · "
@@ -1696,16 +1687,14 @@ def _블록편집(b, 축값, 미리볼사람: str = "", 지금모양: str = "") 
         "<p><input type='text' name='말' style='width:100%'"
         f" placeholder='{html.escape(_초안예시(b.종류))}'></p>"
         "<p class='muted' style='margin-bottom:4px'>예시 표 "
-        "<span class='muted'>(안 넣어도 됩니다) — 엑셀에서 복사해 그대로 "
-        "붙여넣거나 <code>|</code> 로 칸을 나눠 적으세요. "
-        "<b>값은 예시로만 보고</b> 그 모양이 나오는 수식을 만듭니다.</span></p>"
+        "<span class='muted'>(선택) 엑셀에서 복사해 붙여넣거나 <code>|</code>로 칸을 나눠 입력하세요. "
+        "AI가 이 형태를 참고해 수식을 만듭니다.</span></p>"
         "<p><textarea name='예시' rows='4' style='width:100%'"
         " placeholder='지원자 | 이력&#10;"
         "홍길동(27세)/Neurips 1저자 | 경)서울대 포닥 (&#39;25.2~&#39;26.8)'>"
         "</textarea></p>"
         "<p><button type='submit'>초안 만들기</button> "
-        "<span class='muted'>지금 내용을 <b>덮어씁니다.</b> 만든 뒤 보고 고쳐서 "
-        "저장하세요 — 저장하기 전에는 아무것도 바뀌지 않습니다.</span></p>"
+        "<span class='muted'>현재 내용을 대체합니다. 저장하기 전까지는 반영되지 않습니다.</span></p>"
         "</form></details>"
     )
     머리 = (
@@ -1767,8 +1756,8 @@ def _블록편집(b, 축값, 미리볼사람: str = "", 지금모양: str = "") 
             " oninput='fxPreview(this)'"
             " placeholder='=COUNT(채용, 부서=\"{행}\", 최종상태~\"{열}*\")'>"
             "<span class='fxout muted'></span></p>"
-            "<p class='muted'><code>{행}</code> <code>{열}</code> 이 축 값으로 바뀝니다. "
-            "칸을 하나하나 안 적어도 되고, 부서가 늘면 표가 알아서 늘어납니다.</p>"
+            "<p class='muted'><code>{행}</code> <code>{열}</code>은 각 행 · 열의 값으로 바뀝니다. "
+            "부서가 늘어나면 표도 자동으로 늘어납니다.</p>"
             + _열너비편집(b, _축표열이름(b, 축값))
             + _표모양편집(b)
         )
@@ -1816,17 +1805,14 @@ def _블록편집(b, 축값, 미리볼사람: str = "", 지금모양: str = "") 
             "<div class='scroll'><table><tr><th style='width:150px'>머리글</th>"
             "<th>열 수식</th>"
             "<th class='ctl' style='width:110px'"
-            " title='칸 너비 (px). 비우면 알아서'>너비"
+            " title='열 너비(px). 비우면 자동'>너비"
             "<span class='wsum muted' style='display:block;font-weight:400'></span>"
             "</th>"
             f"<th class='ctl' style='width:120px'></th></tr>"
             f"{열줄}</table></div>"
-            "<p class='muted'>맨 아래 빈 줄에 적으면 열이 늘어납니다. "
-            "머리글을 비우면 수식이 그대로 머리글이 됩니다. "
-            "<b>수식 대신 그냥 글자</b>를 적으면 모든 줄에 그 글자가 들어갑니다.</p>"
-            "<p class='muted'>너비를 <b>전부 채우면</b> 표 폭이 그 합이 됩니다 — "
-            "화면보다 넓으면 가로로 스크롤합니다. 하나라도 비우면 남은 자리를 "
-            "나눠 갖습니다.</p>"
+            "<p class='muted'>마지막 빈 줄에 입력하면 열이 추가됩니다. 머리글을 비우면 수식이 머리글로 쓰이고, "
+            "수식 대신 일반 텍스트를 입력하면 모든 행에 같은 값이 들어갑니다.</p>"
+            "<p class='muted'>너비 단위는 px이며, 비워 둔 열은 남은 폭을 나눠 가집니다.</p>"
             + _표모양편집(b) + _조건서식편집(b, 미리볼사람)
         )
     elif b.종류 == "프로필":
@@ -1915,7 +1901,7 @@ def _지운블록칸(did: int) -> str:
         f"<td class='muted'>{html.escape(때)}</td><td>"
         "<form method='post' action='/dash/block/restore' style='display:inline'>"
         f"<input type='hidden' name='id' value='{b.id}'>"
-        "<button class='sec'>되살리기</button></form></td></tr>"
+        "<button class='sec'>복원</button></form></td></tr>"
         for b, 때 in 지운것)
     return (f"<div class='card'><details><summary><b>지운 블록</b> "
             f"<span class='muted'>{len(지운것)}개</span></summary>"

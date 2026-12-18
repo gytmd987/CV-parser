@@ -80,7 +80,7 @@ def test_토큰_없이는_MCP_가_안_열린다(web_client):
 def test_관리자_화면에서_토큰을_발급하면_한_번만_보인다(web_client):
     c = web_client
     코드, 화면 = c.post("/admin/agent/token", 이름="채용팀코워크")
-    assert 코드 == 200 and "지금 한 번만 보입니다" in 화면
+    assert 코드 == 200 and "새 토큰이 발급되었습니다" in 화면
     토큰 = 화면.split("cvt_", 1)[1].split("<", 1)[0]
     assert c.module.auth.user_for_api_token("cvt_" + 토큰).아이디 == "agent:채용팀코워크"
     assert "cvt_" + 토큰 not in c.get("/admin/agent")

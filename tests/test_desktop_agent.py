@@ -201,9 +201,9 @@ def test_시스템과_도우미가_한_화면으로_열린다(시스템, web_cli
         브.open(urllib.request.Request(주소 + "/login", data=urllib.parse.urlencode(
             {"userid": "admin", "password": "pw1234"}).encode()))
         ai = 브.open(주소 + "/ai").read().decode()
-        assert "오른쪽 <b>AI 어시스턴트</b> 패널" in ai and "/__agent/panel.js" in ai
+        assert "<b>AI 어시스턴트</b> 버튼" in ai and "/__agent/panel.js" in ai
         assert "홍데스크" in 브.open(주소 + "/candidate?id=DK1").read().decode()
-        assert "내 PC 의 AI 어시스턴트로 열기" in web_client.get("/ai")    # 서버 주소로 바로 들어오면 안내
+        assert "AI 어시스턴트 열기" in web_client.get("/ai")    # 서버 주소로 바로 들어오면 안내
         assert "AI 어시스턴트" in 브.open(주소 + "/__agent/chat?embed=1").read().decode()
 
         def api(path, body=None, 헤더=True):
