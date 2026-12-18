@@ -153,8 +153,8 @@ def test_웹_검색은_개인정보를_막는다(시스템):
         {"content": "ICML 은 최우수입니다. 근거: https://icml.cc"}])
     a.run("찾아줘")
     막힘 = [e for e in a.events if e["type"] == "blocked"]
-    assert [e["hits"] for e in 막힘] == [["지원자 이름"], ["이메일"]]
-    assert a.browser.검색 == ["ICML 학회 등급"]                       # 개인정보 없는 것만 나갔다
+    assert [e["hits"] for e in 막힘] == [["이메일"]]                  # 이메일 · 전화는 늘 막는다
+    assert a.browser.검색 == ["홍데스크 KAIST 논문", "ICML 학회 등급"]  # 이름은 설정이 허용(기본)하면 된다
     페이지 = [e for e in a.events if e["type"] == "page"][0]
     assert 페이지["links"][0]["url"] == "https://icml.cc"
     assert "AI 개요" in [m for m in a.messages if m["role"] == "tool"][-1]["content"]
@@ -225,9 +225,12 @@ def test_시스템과_도우미가_한_화면으로_열린다(시스템, web_cli
 def test_검색어에서_말하지_않은_연도를_뺀다(시스템):
     from cvagent.agent import 검색어_다듬기
 
-    assert 검색어_다듬기("Nature Communications impact factor 2024", ["IF 찾아줘"]) == (
+    assert 검색어_다듬기("Nature Communications impact factor 2024", ["IF 찾아줘"], 올해=2026) == (
         "Nature Communications impact factor", ["2024"])
-    assert 검색어_다듬기("ICML 2023 accepted papers", ["ICML 2023 논문 수"])[1] == []
+    assert 검색어_다듬기("ICML 2023 accepted papers", ["ICML 2023 논문 수"], 올해=2026)[1] == []
+    # 시스템 자료(도구 결과)에 나온 연도 · 올해와 작년은 남긴다
+    assert 검색어_다듬기("ICLR 2022 oral", ['{"논문": [{"제출처": "ICLR", "연도": "2022"}]}'], 올해=2026)[1] == []
+    assert 검색어_다듬기("JCR 2025 impact factor", ["IF"], 올해=2026)[1] == []
     a, llm = _에이전트(시스템, [
         {"content": "", "tool_calls": [_부름("web_search", query="Nature Communications 임팩트 팩터 2024년")]},
         {"content": "찾았습니다."}])
@@ -314,3 +317,13 @@ def test_지어낸_주소는_열지_않는다(시스템):
     막힘 = [e for e in a.events if e["type"] == "blocked"]
     assert len(막힘) == 1 and "aliyuncs" in 막힘[0]["text"]
     assert a.browser.검색 == ["ICML 학회", "https://icml.cc/", "https://example.org/given"]
+
+
+def test_이름_검색은_운영_설정으로_끈다(시스템):
+    settings.바꾸기({"agent_web_names": False})
+    a, _ = _에이전트(시스템, [
+        {"content": "", "tool_calls": [_부름("web_search", query="홍데스크 KAIST 논문")]},
+        {"content": "끝"}])
+    a.run("찾아줘")
+    assert [e["hits"] for e in a.events if e["type"] == "blocked"] == [["지원자 이름"]]
+    assert a.browser.검색 == []

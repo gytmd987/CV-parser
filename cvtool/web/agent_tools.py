@@ -738,7 +738,12 @@ _전화 = __import__("re").compile(r"(?<!\d)(?:\+?82[- ]?)?0?1[016789][- .]?\d{3
 
 
 def _privacy_check(me: User, args: dict) -> dict:
-    """글에 지원자 개인정보(이름 · 이메일 · 전화)가 들어 있나. 외부(웹 검색 등)로 보내기 전에 본다."""
+    """외부(웹 검색 등)로 보내면 안 되는 지원자 개인정보가 글에 있나.
+
+    이메일 · 전화번호는 늘 막는다. 지원자 이름은 운영 설정 «AI 도우미: 웹 검색에 지원자 이름 허용» 이
+    켜져 있으면 허용하고 `허용된것` 으로만 알려 준다 (공개된 논문 · 연구실 정보를 찾는 데 쓴다).
+    """
+    from ..config import settings
     글 = str(args.get("글") or "")
     낮춤 = 글.lower()
     걸린 = []
@@ -746,17 +751,23 @@ def _privacy_check(me: User, args: dict) -> dict:
         걸린.append({"종류": "이메일", "값": m.group(0)})
     for m in _전화.finditer(글):
         걸린.append({"종류": "전화번호", "값": m.group(0)})
+    이름들 = []
     for r in store.list_all():
         for 이름, 최소 in ((r.한글_이름, 2), (r.영문_이름, 5)):
             이름 = (이름 or "").strip()
             if len(이름) >= 최소 and 이름.lower() in 낮춤:
-                걸린.append({"종류": "지원자 이름", "값": 이름, "지원자_ID": r.지원자_ID})
-    return {"개인정보": bool(걸린), "걸린것": 걸린[:20]}
+                이름들.append({"종류": "지원자 이름", "값": 이름, "지원자_ID": r.지원자_ID})
+    허용 = bool(settings.agent_web_names)
+    if not 허용:
+        걸린 += 이름들
+    return {"개인정보": bool(걸린), "걸린것": 걸린[:20], "이름검색허용": 허용,
+            "허용된것": 이름들[:20] if 허용 else []}
 
 
 도구들["privacy_check"] = 도구(
-    "privacy_check", "Check text for candidate personal data (names, e-mails, phone numbers) BEFORE "
-    "sending it outside the system (e.g. a web search query). If 개인정보 is true, do not send it.",
+    "privacy_check", "Check text BEFORE sending it outside the system (e.g. a web search query). "
+    "E-mails and phone numbers are always blocked; candidate names are blocked unless the admin allows "
+    "name searches (이름검색허용). If 개인정보 is true, do not send it.",
     _입력(("글",), 글=_글("text to check, e.g. the web search query")), "지원자_목록", _privacy_check)
 
 #: 읽기만 하는 도구 (MCP annotations.readOnlyHint). 에이전트 클라이언트가 «사람 확인 없이 불러도
