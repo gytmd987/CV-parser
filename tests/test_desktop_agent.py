@@ -56,8 +56,9 @@ class 가짜브라우저:
         if self.캡차:
             raise CaptchaError("https://www.google.com/sorry/index")
         return PageResult(url="https://www.google.com/search?q=x", title=f"{q} - Google",
-                          text="AI 개요: ICML 은 머신러닝 최우수 학회입니다.",
-                          links=[{"title": "ICML", "url": "https://icml.cc"}])
+                          text="AI 개요: ICML 은 머신러닝 최우수 학회입니다." if "ICML" in q else "검색 결과",
+                          links=[{"title": "ICML", "url": "https://icml.cc"}],
+                          overview="AI 개요\nICML 은 머신러닝 최우수 학회입니다." if "ICML" in q else "")
 
     def open(self, url):
         return self.search(url)
@@ -157,7 +158,13 @@ def test_웹_검색은_개인정보를_막는다(시스템):
     assert a.browser.검색 == ["홍데스크 KAIST 논문", "ICML 학회 등급"]  # 이름은 설정이 허용(기본)하면 된다
     페이지 = [e for e in a.events if e["type"] == "page"][0]
     assert 페이지["links"][0]["url"] == "https://icml.cc"
-    assert "AI 개요" in [m for m in a.messages if m["role"] == "tool"][-1]["content"]
+    결과 = [m for m in a.messages if m["role"] == "tool"][-1]["content"]
+    assert 결과.startswith("[구글 AI 개요]\nAI 개요\nICML 은")                  # AI 개요를 맨 앞에
+    assert "[구글 AI 개요 없음" in [m for m in a.messages if m["role"] == "tool"][0]["content"]
+    # 화면 모양이 달라 떼지 못했어도 결과 글에 있으면 «없음» 이라고 하지 않는다
+    from cvagent.agent import Agent as _A
+    글 = _A._페이지결과(a, "web_search", PageResult(url="u", title="t", text="AI 개요\n답", links=[]))
+    assert 글.startswith("[구글 AI 개요 — 아래 결과 글")
 
 
 def test_캡차면_사람에게_알린다(시스템):
@@ -251,7 +258,8 @@ def test_진짜_브라우저로_검색창에_쳐서_찾는다(tmp_path):
         "if(e.key==='Enter'){e.preventDefault();e.target.form.submit();}})</script></body></html>",
         encoding="utf-8")
     (tmp_path / "search").write_text(
-        "<html><body><nav>메뉴</nav><div id='rcnt'><div>AI 개요<br>NeurIPS 는 최상위 학회다</div>"
+        "<html><head><meta charset=utf-8></head><body><nav>메뉴</nav><div id='rcnt'><div><h2>AI 개요</h2>"
+        "<div>NeurIPS 는 최상위 학회다. 머신러닝 분야에서 가장 큰 학회 가운데 하나로 매년 12월에 열린다.</div></div>"
         "<a href='https://neurips.cc'><h3>NeurIPS 공식</h3></a></div></body></html>", encoding="utf-8")
     (tmp_path / "sorry").mkdir()
     (tmp_path / "sorry" / "index.html").write_text("<html><body>unusual traffic</body></html>", encoding="utf-8")
@@ -277,12 +285,13 @@ def test_진짜_브라우저로_검색창에_쳐서_찾는다(tmp_path):
     threading.Thread(target=서버.serve_forever, daemon=True).start()
     주소 = f"http://127.0.0.1:{서버.server_address[1]}"
     cfg = Config(browser="chromium", browser_path="/opt/pw-browsers/chromium", browser_mode="headless",
-                 search_home=주소 + "/home", profile_dir=tmp_path / "profile")
+                 search_home=주소 + "/home", profile_dir=tmp_path / "profile", overview_wait=0.5)
     b = Browser(cfg)
     try:
         r = b.search("NeurIPS 학회")
         assert 받은검색어 == [["NeurIPS 학회"]]                     # 첫 화면 검색창에 쳐서 보냈다
         assert "NeurIPS 는 최상위 학회다" in r.text and "메뉴" not in r.text
+        assert r.overview.startswith("AI 개요") and "매년 12월" in r.overview      # AI 개요만 따로 떼어 낸다
         assert r.links == [{"title": "NeurIPS 공식", "url": "https://neurips.cc/"}]
         assert r.shot.startswith("data:image/jpeg;base64,")
         b.search("두 번째")                                         # 결과 화면에서 다시 첫 화면으로

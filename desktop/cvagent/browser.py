@@ -18,6 +18,7 @@ import queue
 import random
 import re
 import threading
+import time
 from dataclasses import dataclass, field
 
 #: 모델에게 줄 페이지 글자 수 상한 (컨텍스트를 아낀다)
@@ -37,6 +38,8 @@ class PageResult:
     shot: str = ""          # data:image/jpeg;base64,... (화면 표시용)
     #: 누를 수 있는 것 [{n, tag, type, role, text, href, download, pw, form_pw}] — 번호로 누른다
     elements: list = field(default_factory=list)
+    #: 구글 AI 개요 글 (없으면 빈칸)
+    overview: str = ""
 
 
 _본문JS = """() => {
@@ -86,6 +89,27 @@ _요소JS = """(최대) => {
              form_pw: !!(e.form && e.form.querySelector('input[type=password]'))});
   }
   return 나온;
+}"""
+
+#: 구글 AI 개요 덩어리를 찾는다 — «AI 개요 / AI Overview» 제목에서 위로 올라가 본문이 붙은 상자까지
+_개요JS = """() => {
+  const 큰상자 = e => !e || e === document.body || e.tagName === 'MAIN' || e.getAttribute('role') === 'main'
+    || ['rcnt', 'center_col', 'rso', 'search', 'main'].includes(e.id);
+  const 제목들 = [...document.querySelectorAll('h1,h2,h3,div,span,strong')]
+    .filter(e => /^(AI 개요|AI Overview)$/i.test((e.innerText || '').trim()));
+  for (const 제목 of 제목들) {
+    const 머리 = (제목.innerText || '').trim();
+    let 상자 = 제목;
+    // 제목으로 시작하는 동안만 위로 — 결과 목록 전체(큰 상자)까지는 가지 않는다
+    for (let i = 0; i < 10; i++) {
+      const 위 = 상자.parentElement;
+      if (큰상자(위) || !(위.innerText || '').trim().startsWith(머리)) break;
+      상자 = 위;
+    }
+    const 글 = (상자.innerText || '').trim();
+    if (글.length > 30) return 글;
+  }
+  return '';
 }"""
 
 _위치JS = "() => { const h = document.documentElement.scrollHeight || 1; return Math.min(1, scrollY / h); }"
@@ -204,8 +228,10 @@ class Browser:
                 continue
 
     def _읽기(self, 주소: str, 검색: bool) -> PageResult:
+        시작 = time.monotonic()
         if 검색:
             pg = self._구글검색(주소)
+            시작 = time.monotonic()           # 결과 화면이 뜬 때부터 센다
         else:
             pg = self._페이지()
             pg.goto(주소, wait_until="domcontentloaded", timeout=45000)
@@ -214,14 +240,18 @@ class Browser:
         except Exception:  # noqa: BLE001 - 계속 불러오는 페이지도 있다
             pass
         if 검색:
-            # AI 개요는 늦게 채워진다 — 조금 더 기다리고, 접혀 있으면 펼친다
-            pg.wait_for_timeout(2500)
+            # AI 개요는 결과 화면이 뜬 뒤에도 한참 채워진다 — 결과 화면이 뜨고 정해진 시간(기본 5초)까지
+            # 기다리고, 접혀 있으면 펼친다
+            남음 = self.cfg.overview_wait * 1000 - (time.monotonic() - 시작) * 1000
+            if 남음 > 0:
+                pg.wait_for_timeout(남음)
             try:
-                if "AI 개요" in (pg.inner_text("body") or "")[:4000] or "AI Overview" in (pg.inner_text("body") or "")[:4000]:
+                본문 = (pg.inner_text("body") or "")[:4000]
+                if "AI 개요" in 본문 or "AI Overview" in 본문:
                     더 = pg.get_by_role("button", name=re.compile(r"^(더보기|Show more)$"))
                     if 더.count() and 더.first.is_visible():
                         더.first.click(timeout=3000)
-                        pg.wait_for_timeout(1200)
+                        pg.wait_for_timeout(1500)
             except Exception:  # noqa: BLE001 - 못 펼쳐도 보이는 만큼 읽는다
                 pass
         return self._결과(pg, 검색)
@@ -231,6 +261,12 @@ class Browser:
         if 검색 and _캡차인가(pg.url, 글):
             raise CaptchaError(pg.url)
         링크 = pg.evaluate(_링크JS) if 검색 else []
+        개요 = ""
+        if 검색:
+            try:
+                개요 = "\n".join(줄.rstrip() for 줄 in (pg.evaluate(_개요JS) or "").splitlines() if 줄.strip())
+            except Exception:  # noqa: BLE001
+                개요 = ""
         try:
             요소 = pg.evaluate(_요소JS, ELEMENT_LIMIT)
         except Exception:  # noqa: BLE001 - 요소를 못 읽어도 글은 준다
@@ -249,7 +285,7 @@ class Browser:
                 시작 = 0
             글 = ("…(앞부분 생략)\n" if 시작 else "") + 글[시작:]
         return PageResult(url=pg.url, title=pg.title(), text=글[:TEXT_LIMIT], links=링크, shot=사진,
-                          elements=요소)
+                          elements=요소, overview=개요[:TEXT_LIMIT])
 
     def _기다림(self, pg) -> None:
         for 상태, 한도 in (("domcontentloaded", 10000), ("networkidle", 5000)):

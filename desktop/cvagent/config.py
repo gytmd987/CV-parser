@@ -62,6 +62,8 @@ class Config:
     browser_mode: str = "offscreen"
     #: 검색은 늘 이 첫 화면의 검색창에서 시작한다
     search_home: str = "https://www.google.com/?hl=ko"
+    #: 구글 결과 화면이 뜬 뒤 AI 개요가 채워지기를 기다리는 초
+    overview_wait: float = 5.0
     port: int = 8765
     #: 한 번의 요청에서 도구를 부르는 최대 횟수
     max_steps: int = 60
@@ -87,7 +89,7 @@ class Config:
         for 이름 in ("llm_base_url", "llm_model", "llm_api_key", "system_url", "system_token",
                    "browser", "browser_path", "browser_mode", "search_home"):
             setattr(c, 이름, str(g(이름, getattr(c, 이름))))
-        for 이름 in ("llm_timeout", "llm_temperature"):
+        for 이름 in ("llm_timeout", "llm_temperature", "overview_wait"):
             setattr(c, 이름, float(g(이름, getattr(c, 이름))))
         for 이름 in ("llm_max_tokens", "port", "max_steps", "max_browser_actions", "history_chars"):
             setattr(c, 이름, int(g(이름, getattr(c, 이름))))
