@@ -72,6 +72,7 @@ GET_정책 = {
     "/match": 거부,                  # 회사 연구 과제 전체가 보인다
     "/admin/settings": 거부,
     "/admin/agent": 거부,
+    "/ai": 거부,                     # AI 도우미 — 관리자 · 채용담당자만
     "/admin/tabs": 거부,
     "/admin/notify": 거부,
     "/ext": 거부,                    # 외부 탭은 관리자 · 채용담당자만

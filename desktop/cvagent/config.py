@@ -50,15 +50,18 @@ class Config:
     #: 생각(thinking) 켜기 — 도구를 고르는 일은 켜는 쪽이 정확하다
     thinking: bool = True
     #: 지원자 관리 시스템 주소와 사내 코워크 연결에서 발급한 토큰
-    system_url: str = "http://localhost:8767"
+    system_url: str = "http://localhost:8600"
     system_token: str = ""
     #: msedge · chrome · chromium (chromium 은 `playwright install chromium` 필요)
     browser: str = "msedge"
     #: 브라우저 실행 파일을 직접 줄 때 (보통 비워 둔다)
     browser_path: str = ""
-    #: 처음에 브라우저 창을 보이게 띄울지 (평소엔 숨김)
+    #: 처음에 브라우저 창을 보이게 띄울지 (평소엔 화면 밖)
     show_browser: bool = False
-    search_url: str = "https://www.google.com/search?hl=ko&q={q}"
+    #: offscreen(기본: 진짜 창을 화면 밖에) · headless(화면 없는 브라우저 — 구글이 로봇으로 잘 의심함)
+    browser_mode: str = "offscreen"
+    #: 검색은 늘 이 첫 화면의 검색창에서 시작한다
+    search_home: str = "https://www.google.com/?hl=ko"
     port: int = 8765
     #: 한 번의 요청에서 도구를 부르는 최대 횟수
     max_steps: int = 30
@@ -76,7 +79,7 @@ class Config:
 
         c = cls()
         for 이름 in ("llm_base_url", "llm_model", "llm_api_key", "system_url", "system_token",
-                   "browser", "browser_path", "search_url"):
+                   "browser", "browser_path", "browser_mode", "search_home"):
             setattr(c, 이름, str(g(이름, getattr(c, 이름))))
         for 이름 in ("llm_timeout", "llm_temperature"):
             setattr(c, 이름, float(g(이름, getattr(c, 이름))))

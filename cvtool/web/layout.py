@@ -681,6 +681,8 @@ def _탭들(me: User | None, badge: str,
           (f"메일 발송이력{메일배지}", "/mail/log")),
          can(me, "메일_템플릿")),
         ("대시보드", "/dash", ("/dash",), (), can(me, "대시보드_조회")),
+        # 사용자 PC 의 CV 에이전트와 붙는 자리 (desktop/cvagent)
+        ("AI 도우미", "/ai", ("/ai",), (), can(me, "지원자_목록")),
     ]
     return [(라벨, 주소, 소속, 하위)
             for 라벨, 주소, 소속, 하위, 보임 in 후보 if 보임]

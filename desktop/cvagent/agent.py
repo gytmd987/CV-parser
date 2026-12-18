@@ -48,6 +48,27 @@ def _주소열쇠(u: str) -> str:
     return u.strip().rstrip("/.,;:!?").lower()
 
 
+_연도 = __import__("re").compile(r"(?<!\d)((?:19|20)\d{2})(?:\s*년)?(?!\d)")
+
+
+def 검색어_다듬기(검색어: str, 사용자글: list[str]) -> tuple[str, list[str]]:
+    """사용자가 말하지 않은 연도를 검색어에서 뺀다. (다듬은 검색어, 뺀 연도들)
+
+    모델이 자기가 학습한 해(예: 2024)를 «올해» 로 알고 검색어에 붙여 옛날 값을 찾아오는 일이 있다.
+    """
+    말한해 = {m.group(1) for 글 in 사용자글 for m in _연도.finditer(글)}
+    뺀것 = []
+
+    def 바꾸기(m):
+        if m.group(1) in 말한해:
+            return m.group(0)
+        뺀것.append(m.group(1))
+        return " "
+
+    다듬은 = " ".join(_연도.sub(바꾸기, 검색어).split())
+    return (다듬은 or 검색어), 뺀것
+
+
 BROWSER_TOOLS = [
     {"type": "function", "function": {
         "name": "web_search",
@@ -64,7 +85,8 @@ BROWSER_TOOLS = [
                        "properties": {"url": {"type": "string", "description": "http(s) URL"}}}}},
 ]
 
-SYSTEM_PROMPT = """너는 «CV 에이전트» — 연구직 채용 담당자를 돕는 AI 다. 사용자의 PC 에서 돌고, 두 가지 도구를 쓴다.
+SYSTEM_PROMPT = """너는 «CV 에이전트» — 지원자 관리 시스템 안의 «AI 도우미» 다. 연구직 채용 담당자를 돕는다.
+오늘 날짜는 {today} 이다. 네가 학습한 시점보다 시간이 많이 흘렀다 — «올해» 는 {year} 년이다.
 
 1. 지원자 관리 시스템 도구 (아래 «시스템 설명서» 참고). 지원자 · 채용 현황 · 명칭 · 우수 학회·저널 리스트 ·
    대시보드 · 추가 열 등을 보고 고친다. 분야별 설명서 도구(dash_guide, fields_guide, recruit_guide,
@@ -73,6 +95,15 @@ SYSTEM_PROMPT = """너는 «CV 에이전트» — 연구직 채용 담당자를 
 
 규칙
 - 한국어로 짧고 분명하게 답한다. 무엇을 했는지 · 무엇을 바꿨는지 · 근거(웹이면 주소)를 끝에 정리한다.
+- 사용자 메시지 앞에 [지금 보고 있는 화면] 이 붙어 있으면, «이 사람 · 이 지원자 · 이 화면» 은 그 화면을 뜻한다.
+  지원자 상세 화면이면 주소의 id= 값이 지원자_ID 다. 먼저 그 화면의 정보를 도구로 읽고 일한다.
+- 웹 검색은 늘 web_search(구글)로 시작한다. 검색어 만드는 법:
+  · 사용자가 말한 이름(저널 · 학회 · 기관)을 **그대로** 쓰고, 무엇을 찾는지만 붙인다.
+    예: «Nature Communications 임팩트 팩터 찾아줘» → `Nature Communications impact factor`
+  · 사용자가 연도를 말하지 않았으면 **연도를 붙이지 않는다** (붙이면 옛날 값이 나온다. 최신 값이 기본이다).
+  · 짧게. 따옴표 · 기호 · 불필요한 말(정보, 알려줘, 최신 등)을 넣지 않는다.
+  · 첫 검색에서 답이 없으면 말을 바꿔 한두 번만 더 찾는다 (영어 이름 · 약어 · 공식 사이트명).
+- 임팩트 팩터 · 순위처럼 해마다 바뀌는 값은 **몇 년도 값인지와 출처**를 함께 말한다.
 - 웹 검색에는 **지원자 개인정보(이름 · 이메일 · 전화 · 생년월일 등)를 절대 넣지 않는다.** 학회 · 저널 · 학교 ·
   기관 · 회사 같은 공개 정보만 찾는다.
 - 웹에서 찾은 정보는 두 곳 이상에서 확인되거나 공식 사이트일 때만 시스템에 반영한다. 애매하면 반영하지 말고
@@ -135,7 +166,10 @@ class Agent:
     def reset(self) -> None:
         self._본주소 = set()
         self.messages = [{"role": "system",
-                          "content": SYSTEM_PROMPT.format(instructions=self.mcp.instructions)}]
+                          "content": SYSTEM_PROMPT.format(
+                              instructions=self.mcp.instructions, today=time.strftime("%Y-%m-%d"),
+                              year=time.strftime("%Y"))}]
+        self._사용자글: list[str] = []
         self.emit("reset")
 
     def stop(self) -> None:
@@ -210,6 +244,11 @@ class Agent:
             self.emit("blocked", tool=이름, text=글, hits=["검색 결과에 없던 주소"])
             return ("거절됨: 이 주소는 검색 결과나 사용자 메시지에 나온 적이 없습니다. 주소를 지어내지 말고, "
                     "web_search 결과의 링크나 사용자가 준 주소만 여세요.")
+        if 이름 == "web_search":
+            다듬은, 뺀것 = 검색어_다듬기(글, self._사용자글)
+            if 뺀것:
+                self.emit("note", text=f"검색어에서 사용자가 말하지 않은 연도({', '.join(뺀것)})를 뺐습니다: «{다듬은}»")
+                글 = 다듬은
         걸린 = self.mcp.privacy_hits(글)
         if 걸린:
             self.emit("blocked", tool=이름, text=글, hits=[h.get("종류") for h in 걸린])
@@ -236,14 +275,23 @@ class Agent:
         if not (self.mcp.read_only(이름) or _보기만(이름, 인자)):
             if not self._확인받기(이름, 인자):
                 return "사용자가 이 작업을 거절했습니다. 실행하지 않았습니다."
+            ok, 글, _구조 = self.mcp.call(이름, 인자)
+            if ok:
+                self.emit("changed", tool=이름)       # 시스템 화면에 «새로고침» 을 띄운다
+            return 글 if ok else f"오류: {글}"
         ok, 글, _구조 = self.mcp.call(이름, 인자)
         return 글 if ok else f"오류: {글}"
 
     # -- 한 번의 요청 -------------------------------------------------------------------------
-    def run(self, 말: str) -> None:
+    def run(self, 말: str, 맥락: dict | None = None) -> None:
         self.running = True
         self._멈춤.clear()
-        self.messages.append({"role": "user", "content": 말})
+        내용 = 말
+        if 맥락 and 맥락.get("path"):
+            내용 = (f"[지금 보고 있는 화면] 제목: {str(맥락.get('heading') or '')[:120]} · "
+                  f"페이지: {str(맥락.get('title') or '')[:120]} · 주소: {str(맥락.get('path'))[:300]}\n\n{말}")
+        self.messages.append({"role": "user", "content": 내용})
+        self._사용자글.append(말)
         self._본주소.update(_주소열쇠(u) for u in _주소.findall(말))
         self.emit("user", text=말)
         try:

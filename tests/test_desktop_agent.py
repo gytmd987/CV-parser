@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import sys
+import urllib.parse
 import threading
 import time
 import urllib.request
@@ -120,6 +121,7 @@ def test_고치는_도구는_확인을_받는다(시스템, web_client):
     assert a.decide(확인[0]["id"], True)
     t.join(10)
     assert any(x["이름"] == "데스크학회" for x in reg.우수목록())
+    assert any(e["type"] == "changed" for e in a.events)        # 시스템 화면에 «새로고침» 을 띄울 신호
     # 거절하면 실행하지 않는다
     t = threading.Thread(target=a.run, args=("빼줘",))
     t.start()
@@ -173,50 +175,94 @@ def test_도구_호출이_꺼진_서버면_고치는_법을_알려준다(시스�
     assert "--enable-auto-tool-choice" in 오류
 
 
-def test_대화_화면은_열쇠가_있어야_열린다(시스템):
-    a, _ = _에이전트(시스템, [{"content": "안녕하세요"}])
-    서버, 열쇠 = make_server(a, 가짜브라우저(), 0)
+def test_시스템과_도우미가_한_화면으로_열린다(시스템, web_client):
+    """CV 에이전트 주소로 들어가면 시스템 화면이 그대로 나오고, 모든 화면에 AI 도우미 패널이 붙는다."""
+    from http.cookiejar import CookieJar
+
+    a, llm = _에이전트(시스템, [{"content": "이 지원자는 홍데스크입니다."}])
+    서버, 열쇠 = make_server(a, 가짜브라우저(), 0, web_client.base_url)
     threading.Thread(target=서버.serve_forever, daemon=True).start()
     주소 = f"http://127.0.0.1:{서버.server_address[1]}"
+    브 = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(CookieJar()))
     try:
         with pytest.raises(urllib.error.HTTPError):
-            urllib.request.urlopen(주소 + "/")
-        assert "CV 에이전트" in urllib.request.urlopen(f"{주소}/?k={열쇠}").read().decode()
+            브.open(주소 + "/__agent/chat")                         # 열쇠 쿠키 없이는 안 열림
         with pytest.raises(urllib.error.HTTPError):
-            urllib.request.urlopen(주소 + "/api/events")              # 다른 사이트는 열쇠를 모른다
+            브.open(주소 + "/__agent/start?k=wrong")
+        첫화면 = 브.open(f"{주소}/__agent/start?k={열쇠}").read().decode()   # → /ai → 로그인 화면
+        assert "/__agent/panel.js" in 첫화면                        # 시스템 화면에 패널이 붙는다
+        브.open(urllib.request.Request(주소 + "/login", data=urllib.parse.urlencode(
+            {"userid": "admin", "password": "pw1234"}).encode()))
+        ai = 브.open(주소 + "/ai").read().decode()
+        assert "오른쪽 <b>AI 도우미</b> 패널" in ai and "/__agent/panel.js" in ai
+        assert "홍데스크" in 브.open(주소 + "/candidate?id=DK1").read().decode()
+        assert "내 PC 의 AI 도우미로 열기" in web_client.get("/ai")    # 서버 주소로 바로 들어오면 안내
+        assert "AI 도우미" in 브.open(주소 + "/__agent/chat?embed=1").read().decode()
 
-        def 보냄(path, body):
-            req = urllib.request.Request(주소 + path, data=json.dumps(body).encode(),
-                                         headers={"X-Key": 열쇠, "Content-Type": "application/json"})
-            return json.loads(urllib.request.urlopen(req).read())
+        def api(path, body=None, 헤더=True):
+            req = urllib.request.Request(주소 + "/__agent" + path,
+                                         data=None if body is None else json.dumps(body).encode(),
+                                         headers={"Content-Type": "application/json",
+                                                  **({"X-CVAgent": "1"} if 헤더 else {})})
+            return json.loads(브.open(req).read())
 
-        assert 보냄("/api/send", {"text": "안녕"})["ok"]
+        with pytest.raises(urllib.error.HTTPError):
+            api("/api/events?after=0", 헤더=False)                 # 사용자 정의 헤더 없이는 거절
+        assert api("/api/send", {"text": "이 사람 누구야?", "context": {
+            "path": "/candidate?id=DK1", "title": "지원자 홍데스크", "heading": "홍데스크"}})["ok"]
         for _ in range(100):
             if any(e["type"] == "assistant" for e in a.events):
                 break
             time.sleep(0.05)
-        req = urllib.request.Request(주소 + "/api/events?after=0", headers={"X-Key": 열쇠})
-        사건 = json.loads(urllib.request.urlopen(req).read())["events"]
-        assert any(e["type"] == "assistant" and e["text"] == "안녕하세요" for e in 사건)
+        사건 = api("/api/events?after=0")["events"]
+        assert any(e["type"] == "user" and e["text"] == "이 사람 누구야?" for e in 사건)
+        보낸말 = llm.받은것[0]["messages"][-1]["content"]
+        assert "[지금 보고 있는 화면]" in 보낸말 and "/candidate?id=DK1" in 보낸말
     finally:
         서버.shutdown()
 
 
-# --- 진짜 브라우저 (헤드리스 크로미움, 가짜 검색 페이지) --------------------------------------
+def test_검색어에서_말하지_않은_연도를_뺀다(시스템):
+    from cvagent.agent import 검색어_다듬기
+
+    assert 검색어_다듬기("Nature Communications impact factor 2024", ["IF 찾아줘"]) == (
+        "Nature Communications impact factor", ["2024"])
+    assert 검색어_다듬기("ICML 2023 accepted papers", ["ICML 2023 논문 수"])[1] == []
+    a, llm = _에이전트(시스템, [
+        {"content": "", "tool_calls": [_부름("web_search", query="Nature Communications 임팩트 팩터 2024년")]},
+        {"content": "찾았습니다."}])
+    a.run("Nature Communications 임팩트 팩터 찾아줘")
+    assert a.browser.검색 == ["Nature Communications 임팩트 팩터"]
+    assert "오늘 날짜는" in llm.받은것[0]["messages"][0]["content"]
+
+
+# --- 진짜 브라우저 (화면 없는 크로미움, 가짜 구글) -----------------------------------------
 @pytest.mark.skipif(not Path("/opt/pw-browsers/chromium").exists(), reason="크로미움 없음")
-def test_진짜_브라우저로_검색_결과를_읽는다(tmp_path):
+def test_진짜_브라우저로_검색창에_쳐서_찾는다(tmp_path):
     pytest.importorskip("playwright")
     from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
+    (tmp_path / "home").write_text(
+        "<html><body><form action='/search'><textarea name='q'></textarea></form>"
+        "<script>document.querySelector('textarea').addEventListener('keydown',e=>{"
+        "if(e.key==='Enter'){e.preventDefault();e.target.form.submit();}})</script></body></html>",
+        encoding="utf-8")
     (tmp_path / "search").write_text(
         "<html><body><nav>메뉴</nav><div id='rcnt'><div>AI 개요<br>NeurIPS 는 최상위 학회다</div>"
         "<a href='https://neurips.cc'><h3>NeurIPS 공식</h3></a></div></body></html>", encoding="utf-8")
     (tmp_path / "sorry").mkdir()
     (tmp_path / "sorry" / "index.html").write_text("<html><body>unusual traffic</body></html>", encoding="utf-8")
+    받은검색어 = []
 
     class H(SimpleHTTPRequestHandler):
         def __init__(self, *a, **k):
             super().__init__(*a, directory=str(tmp_path), **k)
+
+        def do_GET(self):
+            if self.path.startswith("/search"):
+                받은검색어.append(urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("q"))
+                self.path = "/search"
+            return super().do_GET()
 
         def log_message(self, *a):
             pass
@@ -227,15 +273,18 @@ def test_진짜_브라우저로_검색_결과를_읽는다(tmp_path):
     서버 = ThreadingHTTPServer(("127.0.0.1", 0), H)
     threading.Thread(target=서버.serve_forever, daemon=True).start()
     주소 = f"http://127.0.0.1:{서버.server_address[1]}"
-    cfg = Config(browser="chromium", browser_path="/opt/pw-browsers/chromium",
-                 search_url=주소 + "/search?q={q}", profile_dir=tmp_path / "profile")
+    cfg = Config(browser="chromium", browser_path="/opt/pw-browsers/chromium", browser_mode="headless",
+                 search_home=주소 + "/home", profile_dir=tmp_path / "profile")
     b = Browser(cfg)
     try:
-        r = b.search("NeurIPS")
+        r = b.search("NeurIPS 학회")
+        assert 받은검색어 == [["NeurIPS 학회"]]                     # 첫 화면 검색창에 쳐서 보냈다
         assert "NeurIPS 는 최상위 학회다" in r.text and "메뉴" not in r.text
         assert r.links == [{"title": "NeurIPS 공식", "url": "https://neurips.cc/"}]
         assert r.shot.startswith("data:image/jpeg;base64,")
-        cfg.search_url = 주소 + "/sorry/index.html?q={q}"
+        b.search("두 번째")                                         # 결과 화면에서 다시 첫 화면으로
+        assert 받은검색어[-1] == ["두 번째"]
+        cfg.search_home = 주소 + "/sorry/index.html"
         with pytest.raises(CaptchaError):
             b.search("x")
         assert "unusual traffic" in b.open(주소 + "/sorry/index.html").text

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>CV 에이전트</title>
+<title>AI 도우미</title>
 <style>
 :root{--bg:#f6f7f9;--card:#fff;--fg:#1d2330;--muted:#6b7280;--line:#e3e6eb;--accent:#2f6fec;--accent-soft:#e8f0fe;
   --ok:#1a7f4b;--ok-soft:#e7f6ee;--warn:#9a6700;--warn-soft:#fff6db;--bad:#b42318;--bad-soft:#fdecea;--user:#2f6fec;--user-fg:#fff}
@@ -51,12 +51,22 @@ textarea{flex:1;font:inherit;padding:10px 12px;border:1px solid var(--line);bord
 .ex{display:inline-block;margin:4px;padding:6px 10px;border:1px solid var(--line);border-radius:999px;cursor:pointer;background:var(--card);font-size:13px}
 #zoom{position:fixed;inset:0;background:rgba(0,0,0,.7);display:none;align-items:center;justify-content:center;z-index:9}
 #zoom img{max-width:95vw;max-height:95vh;border-radius:8px}
+body.embed header{padding:6px 10px;gap:6px}
+body.embed header h1{display:none}
+body.embed main{padding:10px}
+body.embed footer{padding:8px 10px}
+body.embed .msg{max-width:100%}
+body.embed .page{flex-direction:column}
+body.embed .page img{width:100%}
+.ctx{max-width:900px;margin:0 auto 6px;font-size:12px;color:var(--muted);display:none;align-items:center;gap:6px}
+.ctx.on{display:flex}
+.ctx b{color:var(--fg);font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:70%}
 @media (max-width:640px){.page{flex-direction:column}.page img{width:100%}.msg{max-width:100%}}
 </style>
 </head>
 <body>
 <header>
-  <h1>CV 에이전트</h1><span id="st" class="pill">대기</span>
+  <h1>AI 도우미</h1><span id="st" class="pill">대기</span>
   <span class="sp"></span>
   <label class="tg" title="에이전트가 쓰는 전용 브라우저 창을 화면에 보입니다 (로봇 확인 · 시연용)">
     <input type="checkbox" id="showb"> 브라우저 보기</label>
@@ -67,6 +77,7 @@ textarea{flex:1;font:inherit;padding:10px 12px;border:1px solid var(--line);bord
 </header>
 <main><div class="wrap" id="log"></div></main>
 <footer>
+  <label class="ctx" id="ctx"><input type="checkbox" id="usectx" checked> 지금 화면 기준: <b id="ctxt"></b></label>
   <div class="wrap">
     <textarea id="inp" placeholder="무엇을 할까요? (Enter 보내기 · Shift+Enter 줄바꿈)"></textarea>
     <button id="send" class="pri">보내기</button>
@@ -75,9 +86,18 @@ textarea{flex:1;font:inherit;padding:10px 12px;border:1px solid var(--line);bord
 </footer>
 <div id="zoom"><img alt=""></div>
 <script>
-const KEY = "__KEY__";
+const EMBED = new URLSearchParams(location.search).has('embed');
+if (EMBED) document.body.classList.add('embed');
+let 맥락 = null;
+window.addEventListener('message', e => {
+  if (e.origin !== location.origin || !e.data || e.data.type !== 'cvagent-context') return;
+  맥락 = e.data.context;
+  document.getElementById('ctxt').textContent = 맥락.heading || 맥락.title || 맥락.path;
+  document.getElementById('ctx').classList.add('on');
+});
+function 부모에게(msg){ if (window.parent !== window) window.parent.postMessage(msg, location.origin); }
 const log = document.getElementById('log'), st = document.getElementById('st');
-let last = 0, running = false, statusEl = null;
+let last = 0, running = false, statusEl = null, 재생중 = false;
 const cards = {};
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function rich(s){ // 굵게 · 링크 · 줄바꿈만
@@ -85,16 +105,18 @@ function rich(s){ // 굵게 · 링크 · 줄바꿈만
     .replace(/(https?:\/\/[^\s<)]+)/g,'<a href="$1" target="_blank" rel="noopener noreferrer">$1</a>');
 }
 async function api(path, body){
-  const r = await fetch(path, {method: body===undefined?'GET':'POST', headers:{'X-Key':KEY,'Content-Type':'application/json'},
+  const r = await fetch('/__agent'+path, {method: body===undefined?'GET':'POST', credentials:'same-origin',
+    headers:{'X-CVAgent':'1','Content-Type':'application/json'},
     body: body===undefined?undefined:JSON.stringify(body)});
   return r.json().catch(()=>({}));
 }
 function add(html, cls){ const d=document.createElement('div'); d.className=cls; d.innerHTML=html; log.appendChild(d);
   document.querySelector('main').scrollTop = 1e9; return d; }
 function empty(){
-  log.innerHTML = '<div class="empty"><p><b>CV 에이전트</b> — 지원자 관리 시스템을 대신 다루고, 필요하면 웹에서 찾아 봅니다.</p>'
-   + ['검토 필요한 지원자 정리해서 알려줘','지원자들이 낸 학회·저널 중 우수 리스트에 없는 곳 찾아서 등급 제안해줘',
-      '부서별 채용 중 · 최종 합격 인원 대시보드 만들어줘','NeurIPS 가 어떤 학회인지 웹에서 찾아서 알려줘']
+  log.innerHTML = '<div class="empty"><p><b>AI 도우미</b> — 시스템 일을 대신 하고, 필요하면 구글에서 찾아 봅니다. 지금 보고 있는 화면을 알고 일합니다.</p>'
+   + ['이 지원자 검토 항목 정리해줘','검토 필요한 지원자 정리해서 알려줘',
+      '지원자들이 낸 학회·저널 중 우수 리스트에 없는 곳 찾아서 등급 제안해줘',
+      '부서별 채용 중 · 최종 합격 인원 대시보드 만들어줘','Nature Communications 임팩트 팩터 찾아줘']
      .map(t=>`<span class="ex">${esc(t)}</span>`).join('') + '</div>';
   log.querySelectorAll('.ex').forEach(e=>e.onclick=()=>{document.getElementById('inp').value=e.textContent;});
 }
@@ -135,12 +157,15 @@ function render(e){
       o.onclick=()=>api('/api/browser',{visible:true,url:e.url}); c.onclick=()=>api('/api/browser',{visible:false});
       break; }
     case 'error': add(esc(e.text),'card err'); break;
+    case 'changed': if (!재생중) 부모에게({type:'cvagent-changed'}); break;
   }
 }
 async function poll(){
   try{
     const r = await api('/api/events?after='+last);
+    재생중 = (last === 0);          // 처음 받아 오는 지난 기록 — «바뀜» 알림은 다시 띄우지 않는다
     (r.events||[]).forEach(e=>{ render(e); last=e.id; });
+    재생중 = false;
     running = !!r.running;
     st.textContent = running ? '일하는 중' : '대기'; st.className = 'pill'+(running?' busy':'');
     document.getElementById('stopb').disabled = !running;
@@ -152,7 +177,8 @@ async function poll(){
 }
 async function send(){
   const t = document.getElementById('inp'); const v=t.value.trim(); if(!v||running) return;
-  const r = await api('/api/send',{text:v}); if(r.error){ add(esc(r.error),'card err'); return; } t.value='';
+  const 쓸맥락 = (맥락 && document.getElementById('usectx').checked) ? 맥락 : null;
+  const r = await api('/api/send',{text:v, context:쓸맥락}); if(r.error){ add(esc(r.error),'card err'); return; } t.value='';
 }
 document.getElementById('send').onclick=send;
 document.getElementById('inp').addEventListener('keydown',e=>{ if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();send();} });
@@ -161,7 +187,7 @@ document.getElementById('newc').onclick=()=>api('/api/reset',{}).then(r=>{ if(r.
 document.getElementById('showb').onchange=e=>api('/api/browser',{visible:e.target.checked});
 document.getElementById('auto').onchange=e=>api('/api/settings',{auto_approve:e.target.checked});
 document.getElementById('zoom').onclick=e=>{ e.currentTarget.style.display='none'; };
-empty(); poll();
+empty(); poll(); 부모에게({type:'cvagent-ready'});
 </script>
 </body>
 </html>

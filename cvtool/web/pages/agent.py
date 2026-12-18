@@ -194,6 +194,40 @@ def get_admin_agent(self, me, path):
     return _없는주소(self)
 
 
+# --- AI 도우미 (사용자 PC 의 CV 에이전트와 한 화면으로) ------------------------------------------
+#: CV 에이전트가 사용자 PC 에서 여는 주소 (desktop/cvagent — 기본 포트 8765)
+에이전트주소 = "http://127.0.0.1:8765"
+
+
+@라우트("GET", '/ai', 권한='지원자_목록', 거부말='AI 도우미는 관리자 · 채용담당자만 씁니다.')
+def get_ai(self, me, path):
+    예시 = ["이 지원자 검토 항목 정리해줘 (지원자 상세 화면에서)",
+          "검토 필요한 지원자 정리해서 알려줘",
+          "지원자들이 낸 학회 · 저널 중 우수 리스트에 없는 곳 찾아서 등급 제안해줘",
+          "부서별 채용 중 · 최종 합격 인원 대시보드 만들어줘",
+          "Nature Communications 임팩트 팩터 찾아줘"]
+    예시글 = "".join(f"<li>{html.escape(x)}</li>" for x in 예시)
+    if self.headers.get("X-CVAgent-Proxy") == "1":
+        본문 = ("<div class='card'><h2>AI 도우미</h2>"
+              "<p>오른쪽 <b>AI 도우미</b> 패널에서 말로 시키세요. 어느 화면에서든 오른쪽 아래 "
+              "<b>AI 도우미</b> 단추로 열 수 있고, 지금 보고 있는 화면(예: 지원자 상세)을 알고 일합니다.</p>"
+              "<p class='muted'>시스템을 고치는 작업은 실행 전에 확인을 받고, 웹 검색은 구글에서 하며 "
+              "지원자 개인정보는 검색에 넣지 않습니다. 모든 변경은 변경 이력에 남습니다.</p>"
+              f"<h3 style='font-size:15px'>이렇게 시켜 보세요</h3><ul>{예시글}</ul></div>")
+    else:
+        본문 = ("<div class='card'><h2>AI 도우미</h2>"
+              "<p>AI 도우미는 <b>내 PC 에서 켜는 CV 에이전트</b>와 함께 동작합니다. LLM 은 사내 서버의 것을 쓰고, "
+              "웹 검색은 내 PC 의 브라우저로 합니다.</p>"
+              "<ol><li>내 PC 에서 <code>python -m cvagent</code> 로 CV 에이전트를 켭니다 "
+              "(처음이면 저장소의 <code>desktop/README.md</code> 대로 설치).</li>"
+              "<li>켜지면 이 시스템이 <b>AI 도우미 패널이 붙은 채로</b> 자동으로 열립니다.</li></ol>"
+              f"<p><a class='btn' href='{에이전트주소}/ai'>내 PC 의 AI 도우미로 열기</a> "
+              "<span class='muted'>CV 에이전트가 켜져 있어야 열립니다.</span></p>"
+              f"<h3 style='font-size:15px'>이렇게 시켜 보세요</h3><ul>{예시글}</ul></div>")
+    return self._send(_page("AI 도우미", 본문, me=me))
+    return _없는주소(self)
+
+
 def _id(self) -> int:
     data = urllib.parse.parse_qs(self._read_body().decode("utf-8", "replace"))
     try:
