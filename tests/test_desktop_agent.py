@@ -315,17 +315,34 @@ def test_읽기전용_표시는_있는_도구만():
     assert 읽기전용 <= set(도구들)
 
 
-def test_지어낸_주소는_열지_않는다(시스템):
+def test_지어낸_깊은_주소는_그_사이트_첫_화면부터(시스템):
     a, _ = _에이전트(시스템, [
         {"content": "", "tool_calls": [_부름("open_page", url="https://routify-file-proxy-sg.oss-ap-southeast-1.aliyuncs.com/x")]},
         {"content": "", "tool_calls": [_부름("web_search", query="ICML 학회")]},
-        {"content": "", "tool_calls": [_부름("open_page", url="https://icml.cc/")]},
+        {"content": "", "tool_calls": [_부름("open_page", url="https://icml.cc/Conferences/2026")]},
         {"content": "", "tool_calls": [_부름("open_page", url="https://example.org/given")]},
         {"content": "끝"}])
     a.run("https://example.org/given 도 봐줘")
-    막힘 = [e for e in a.events if e["type"] == "blocked"]
-    assert len(막힘) == 1 and "aliyuncs" in 막힘[0]["text"]
-    assert a.browser.검색 == ["ICML 학회", "https://icml.cc/", "https://example.org/given"]
+    assert a.browser.검색 == ["https://routify-file-proxy-sg.oss-ap-southeast-1.aliyuncs.com/",   # 첫 화면만
+                             "ICML 학회",
+                             "https://icml.cc/Conferences/2026",       # 검색 결과에 나온 사이트면 어느 페이지든
+                             "https://example.org/given"]
+    결과 = [m["content"] for m in a.messages if m["role"] == "tool"]
+    assert 결과[0].startswith("[알림]") and "첫 화면" in 결과[0]
+    assert not any(e["type"] == "blocked" for e in a.events)
+
+
+def test_사용자가_말한_사이트는_주소_없이도_연다(시스템):
+    a, _ = _에이전트(시스템, [
+        {"content": "", "tool_calls": [_부름("open_page", url="https://www.nature.com/ncomms/journal-impact")]},
+        {"content": "", "tool_calls": [_부름("open_page", url="kaist.ac.kr")]},
+        {"content": "", "tool_calls": [_부름("open_page", url="https://jcr.clarivate.com/jcr/browse-journals")]},
+        {"content": "끝"}])
+    a.run("nature.com 이랑 www.kaist.ac.kr 들어가서 보고, JCR 사이트도 봐줘")
+    assert a.browser.검색 == ["https://www.nature.com/ncomms/journal-impact",   # 말한 사이트 안의 페이지
+                             "https://kaist.ac.kr",                          # 주소 앞부분 없이 줘도
+                             "https://jcr.clarivate.com/"]                   # 이름만 말한 사이트는 첫 화면부터
+    assert not any(e["type"] == "blocked" for e in a.events)
 
 
 def test_이름_검색은_운영_설정으로_끈다(시스템):
@@ -672,3 +689,23 @@ def test_LLM_이_길다고_거절하면_줄여서_다시_보낸다(시스템):
     b, _ = _에이전트(시스템, [], 오류="maximum context length is 10 tokens")
     b.run("x")
     assert "--max-model-len" in [e for e in b.events if e["type"] == "error"][0]["text"]
+
+
+def test_스킬과_팀_메모에_적은_사이트도_연다(시스템, web_client):
+    m = web_client.module
+    m.assistant.save_skill("if-찾기", "IF 찾을 때", "1. https://jcr.clarivate.com/jcr/browse-journals 에서 찾는다\n"
+                                                  "2. 없으면 scimagojr.com 의 journal rank 를 본다")
+    m.assistant.set_memo("학회 순위는 portal.core.edu.au 기준")
+    a, _ = _에이전트(시스템, [
+        {"content": "", "tool_calls": [_부름("open_page", url="https://portal.core.edu.au/conf-ranks/?search=ICML")]},
+        {"content": "", "tool_calls": [_부름("skill_get", 이름="if-찾기")]},
+        {"content": "", "tool_calls": [_부름("open_page", url="https://jcr.clarivate.com/jcr/browse-journals"),
+                                       _부름("open_page", url="https://www.scimagojr.com/journalrank.php")]},
+        {"content": "끝"}])
+    a.run("ICML 순위랑 Nature IF 찾아줘")
+    assert a.browser.검색 == ["https://portal.core.edu.au/conf-ranks/?search=ICML",
+                             "https://jcr.clarivate.com/jcr/browse-journals",
+                             "https://www.scimagojr.com/journalrank.php"]
+    assert not any(e["type"] == "note" and "첫 화면" in e["text"] for e in a.events)
+    m.assistant.delete_skill(m.assistant.skill("if-찾기")["id"])
+    m.assistant.set_memo("")

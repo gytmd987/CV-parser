@@ -51,6 +51,41 @@ def _보기만(이름: str, 인자: dict) -> bool:
 _주소 = __import__("re").compile(r"https?://[^\s<>\"')\]]+")
 
 
+#: 글 속의 맨 도메인 (nature.com · jcr.clarivate.com · www.kaist.ac.kr/…) — 이메일 · 파일 이름은 빼고 본다
+_맨도메인 = __import__("re").compile(
+    r"(?<![\w@./-])((?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,12})(?=$|[/\s:?#)\]'\"»,.])",
+    __import__("re").I)
+_파일끝 = {"pdf", "doc", "docx", "xls", "xlsx", "csv", "txt", "py", "js", "json", "md", "png", "jpg", "jpeg",
+         "gif", "zip", "hwp", "hwpx", "ppt", "pptx", "html", "htm", "sh", "exe"}
+
+
+def _호스트(u: str) -> str:
+    """주소 · 맨 도메인 → 비교용 호스트 (소문자, 앞 www. 뗌)."""
+    import urllib.parse
+    u = (u or "").strip()
+    h = (urllib.parse.urlparse(u if "://" in u else "http://" + u).hostname or "").lower()
+    return h[4:] if h.startswith("www.") else h
+
+
+def 도메인들(글: str) -> set[str]:
+    """글에 나온 사이트들 (전체 주소 · 맨 도메인 모두)."""
+    나온 = {_호스트(u) for u in _주소.findall(글 or "")}
+    for m in _맨도메인.finditer(글 or ""):
+        if m.group(1).rsplit(".", 1)[-1].lower() not in _파일끝:
+            나온.add(_호스트(m.group(1)))
+    return {h for h in 나온 if "." in h}
+
+
+def _같은사이트(호스트: str, 본것: set[str]) -> bool:
+    return any(호스트 == d or 호스트.endswith("." + d) or d.endswith("." + 호스트) for d in 본것)
+
+
+def _첫화면(url: str) -> str:
+    import urllib.parse
+    u = urllib.parse.urlparse(url)
+    return f"{u.scheme or 'https'}://{u.netloc}/"
+
+
 def _주소열쇠(u: str) -> str:
     """같은 주소를 같게 본다 (끝의 / · 문장부호 무시)."""
     return u.strip().rstrip("/.,;:!?").lower()
@@ -151,9 +186,11 @@ class 대화:
         self.messages: list[dict] = []        # 지시문(system)은 빼고
         self.events: list[dict] = []
         self.번호 = itertools.count(1)
-        #: open_page 로 열어도 되는 주소 — 검색 결과 · 읽은 페이지 · 사용자 말에 나온 것만.
-        #: 모델이 주소를 지어내는 일이 있다 (Qwen3.8 계열이 없는 외부 저장소 주소를 만들어 낸 보고).
+        #: 대화에 나온 주소 · 사이트 — 검색 결과 · 읽은 페이지 · 사용자 말. 이 사이트들은 어느 페이지든 연다.
+        #: 처음 보는 사이트의 깊은 주소는 모델이 지어냈을 수 있어(없는 외부 저장소 주소를 만들어 낸 일이 있다)
+        #: 그 사이트 **첫 화면**을 대신 열고, 안에서 눌러 찾아가게 한다.
         self.본주소: set[str] = set()
+        self.본도메인: set[str] = set()
         #: 마지막으로 읽은 페이지의 누를 수 있는 것 {번호: 요소}
         self.요소: dict[int, dict] = {}
         #: 이 대화에서 웹 페이지 글을 읽었나 — 읽었으면 고치는 도구는 늘 사람에게 묻는다
@@ -173,8 +210,10 @@ BROWSER_TOOLS = [
                        "properties": {"query": {"type": "string", "description": "search words"}}}}},
     {"type": "function", "function": {
         "name": "open_page",
-        "description": "Open a public web page (a link from web_search results, from a page you read, or "
-                       "given by the user) in the browser and read its text and numbered clickable elements.",
+        "description": "Open a web page in the browser and read its text and numbered clickable elements. "
+                       "Any page on a site that appeared in the conversation (user message, search results, pages "
+                       "read) opens directly; a site the user named only by name (e.g. 'JCR') — open its front "
+                       "page and navigate inside, or web_search it first. Never invent deep URLs.",
         "parameters": {"type": "object", "required": ["url"], "additionalProperties": False,
                        "properties": {"url": {"type": "string", "description": "http(s) URL"}}}}},
     {"type": "function", "function": {
@@ -458,6 +497,7 @@ class Agent:
         c.messages = list(d.get("메시지") or [])
         for m in c.messages:
             c.본주소.update(_주소열쇠(u) for u in _주소.findall(str(m.get("content") or "")))
+            c.본도메인 |= 도메인들(str(m.get("content") or ""))
         c.웹읽음 = any(e.get("type") == "page" for e in d.get("사건") or [])
         with self._잠금:
             c.events.append({"id": next(c.번호), "type": "reset", "time": ""})
@@ -601,10 +641,20 @@ class Agent:
             글 = str(글 or "").strip()
             if not 글:
                 return "오류: 검색어(query) 또는 주소(url)가 비어 있습니다."
-            if 이름 == "open_page" and _주소열쇠(글) not in c.본주소:
-                self._막음(이름, 글, ["검색 결과에 없던 주소"])
-                return ("거절됨: 이 주소는 검색 결과 · 읽은 페이지 · 사용자 메시지에 나온 적이 없습니다. 주소를 "
-                        "지어내지 말고, 나온 링크만 여세요 (읽은 페이지의 링크는 page_click 으로 눌러도 된다).")
+            바꾼말 = ""
+            if 이름 == "open_page":
+                if "://" not in 글:
+                    글 = "https://" + 글                  # «nature.com» 처럼 줘도 연다
+                if not 글.startswith(("http://", "https://")):
+                    return "오류: http(s) 주소만 열 수 있습니다."
+                if _주소열쇠(글) not in c.본주소 and not _같은사이트(_호스트(글), c.본도메인):
+                    첫 = _첫화면(글)
+                    if _주소열쇠(첫) != _주소열쇠(글):
+                        self.emit("note", text=f"처음 보는 사이트의 깊은 주소라 첫 화면부터 엽니다: {첫}")
+                        바꾼말 = (f"[알림] 요청한 {글} 은 대화에 근거가 없는 주소라(지어낸 주소일 수 있다) 그 사이트 "
+                                f"첫 화면 {첫} 을 대신 열었다. 안에서 메뉴 · 검색창(page_click · page_type)으로 "
+                                "찾아가거나, 못 찾으면 web_search 로 찾는다.\n\n")
+                        글 = 첫
             if 이름 == "web_search":
                 대화글 = [str(m.get("content") or "") for m in c.messages]
                 다듬은, 뺀것 = 검색어_다듬기(글, 대화글)
@@ -620,7 +670,10 @@ class Agent:
                 self.emit("captcha", url=str(exc))
                 return ("구글이 로봇 확인을 요구해 검색하지 못했습니다. 사용자가 화면의 «브라우저에서 확인» 을 눌러 "
                         "한 번 풀어야 합니다. 사용자에게 그렇게 안내하고 기다리세요.")
-            return self._페이지결과(이름, 결과)
+            except Exception as exc:  # noqa: BLE001 - 없는 사이트 · 시간 초과 등
+                return (f"오류: 페이지를 열지 못했습니다 ({type(exc).__name__}: {str(exc)[:200]}). 주소가 틀렸을 수 "
+                        "있으니 web_search 로 그 사이트를 찾아 결과 링크로 들어가세요.")
+            return 바꾼말 + self._페이지결과(이름, 결과)
 
         if 이름 in ("page_click", "page_type"):
             try:
@@ -667,6 +720,10 @@ class Agent:
         c.본주소.update(_주소열쇠(x["url"]) for x in 결과.links)
         c.본주소.update(_주소열쇠(e["href"]) for e in 요소 if e.get("href"))
         c.본주소.update(_주소열쇠(u) for u in _주소.findall(결과.text))
+        c.본도메인.add(_호스트(결과.url))
+        c.본도메인.update(_호스트(x["url"]) for x in 결과.links)
+        c.본도메인.update(_호스트(e["href"]) for e in 요소 if str(e.get("href") or "").startswith("http"))
+        c.본도메인 |= 도메인들(결과.text)
         링크 = "\n".join(f"- {x['title']} — {x['url']}" for x in 결과.links[:8])
         누를것 = "\n".join(_요소글(e) for e in 요소)
         개요 = ""
@@ -685,9 +742,20 @@ class Agent:
                 + (f"\n\n[누를 수 있는 것 — page_click(n) · page_type(n, text). 페이지가 바뀌면 번호도 바뀐다]\n{누를것}"
                    if 누를것 else ""))
 
+    def _믿는글(self, 글: str) -> None:
+        """시스템 · 사용자 쪽 글(스킬 본문 · 팀 메모 · 지원자 자료 …)에 나온 주소 · 사이트는 열어도 된다."""
+        c = self.활성 or self.지금
+        c.본주소.update(_주소열쇠(u) for u in _주소.findall(글 or ""))
+        c.본도메인 |= 도메인들(글 or "")
+
     def _도구(self, 이름: str, 인자: dict) -> str:
         if 이름 in 웹도구:
             return self._웹(이름, 인자)
+        결과 = self._시스템도구(이름, 인자)
+        self._믿는글(결과)          # 스킬에 적어 둔 사이트 · 지원자 홈페이지 등
+        return 결과
+
+    def _시스템도구(self, 이름: str, 인자: dict) -> str:
         if not (self.mcp.read_only(이름) or _보기만(이름, 인자)):
             ok, 거절말 = self._확인받기(이름, 인자)
             if not ok:
@@ -713,9 +781,11 @@ class Agent:
                   f"페이지: {str(맥락.get('title') or '')[:120]} · 주소: {str(맥락.get('path'))[:300]}\n\n{말}")
         c.messages.append({"role": "user", "content": 내용})
         c.본주소.update(_주소열쇠(u) for u in _주소.findall(말))
+        c.본도메인 |= 도메인들(말)
         self.emit("user", text=말)
         try:
             self._지시문글 = self.지시문(c)
+            self._믿는글(self._지시문글)    # 팀 메모 · 스킬 설명에 적은 사이트
             for _ in range(self.cfg.max_steps):
                 if self._멈춤.is_set():
                     raise Stopped
