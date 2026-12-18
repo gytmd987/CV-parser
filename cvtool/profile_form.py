@@ -15,6 +15,11 @@
   1. **조각째** — `{…}` 가 비면 거기 딸린 괄호·구분자까지 같이 빠진다.
   2. **줄째**   — 그 줄의 자리표시자가 전부 비면 줄 자체가 빠진다.
      석사를 안 한 사람 프로필에 빈 석사 줄이 남지 않는다.
+
+`=수식` 틀도 같다. 수식이 읽는 열이 **전부 비면** 줄이 빠진다 — `="경력: " & 경력_회사` 가 경력이
+없는 사람에게 «경력:» 만 남기지 않게. 수식 안에서 빈 값을 스스로 다루면(IF · IFS · ISBLANK · IFERROR ·
+SWITCH — 예: 경력이 없으면 «없음») 수식이 낸 글을 그대로 쓴다. 일부만 빈 경우에 남는 빈 괄호
+(`삼성전자 (~)`)도 걷어 낸다.
 """
 
 from __future__ import annotations
@@ -116,7 +121,9 @@ def render_line(틀: str, 값들: dict[str, str]) -> str:
         글, 오류 = expr.render(틀, 값들)
         # 수식이 틀렸으면 조용히 빈칸으로 두지 않는다. 빈 값인지 잘못 쓴 건지
         # 구별할 방법이 없어진다.
-        return f"[수식 오류: {오류}]" if 오류 else 글
+        if 오류:
+            return f"[수식 오류: {오류}]"
+        return _수식줄정리(틀, 글, 값들)
     쓴것 = slots(틀)
     if not 쓴것:
         return 틀.strip()
@@ -141,6 +148,34 @@ def render_line(틀: str, 값들: dict[str, str]) -> str:
     글 = 글.replace(_HOLE, "")
     글 = re.sub(r"\s{2,}", " ", 글)
     return 글.strip(" \t,/·|-~")
+
+
+#: 수식 안에서 빈 값을 스스로 다루는 함수 — 쓰면 «다 비면 숨김» 을 하지 않는다
+_빈값다룸 = frozenset({"IF", "IFS", "ISBLANK", "IFERROR", "SWITCH"})
+#: 값이 빠져 껍데기만 남은 괄호 — `()` `( ~ )` `[ - ]` `(, )`
+_빈괄호_RE = re.compile(r"\s*[(\[]\s*[~\-–·,/|:]?\s*[)\]]")
+
+
+def _빈값(v) -> bool:
+    return v is None or not str(v).strip()
+
+
+def _수식줄정리(틀: str, 글: str, 값들: dict) -> str:
+    """수식 틀의 결과를 자리표시자 틀과 같은 «빈 값» 규칙으로 정리한다."""
+    try:
+        쓴열 = [c for c in expr.columns(틀) if c != expr.줄번호_키]
+        함수 = expr.functions(틀)
+    except expr.ExprError:
+        return 글
+    if 쓴열 and not (함수 & _빈값다룸) and all(_빈값(값들.get(c)) for c in 쓴열):
+        return ""                       # 읽는 열이 다 비었다 — 줄째 사라진다
+    if not isinstance(글, str):
+        return 글
+    이전 = None
+    while 이전 != 글:
+        이전 = 글
+        글 = _빈괄호_RE.sub("", 글)
+    return re.sub(r"[ \t]{2,}", " ", 글).strip(" \t,/·|-~:")
 
 
 def render(틀: str, 값들: dict[str, str]) -> str:

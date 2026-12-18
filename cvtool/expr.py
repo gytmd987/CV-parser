@@ -1220,6 +1220,24 @@ def columns(수식: str) -> list[str]:
     return 본
 
 
+def functions(수식: str) -> set[str]:
+    """이 수식이 부르는 함수 이름들 (대문자)."""
+    본: set[str] = set()
+
+    def 훑기(n):
+        if isinstance(n, Call):
+            본.add(n.이름)
+            for x in n.인자:
+                훑기(x)
+        elif isinstance(n, Bin):
+            훑기(n.왼); 훑기(n.오)
+        elif isinstance(n, Neg):
+            훑기(n.안)
+
+    훑기(parse(수식))
+    return 본
+
+
 def validate(수식: str, 아는열) -> list[str]:
     """저장하기 전에 본다. 모르는 열이 있으면 **저장 자체를 막는다.**
 

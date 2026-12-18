@@ -796,7 +796,10 @@ A sheet save is rejected if ANY cell formula errors; the message names the cell.
  "줄": [{"라벨": "학력", "틀": "=TEXTJOIN(\" \", TRUE, 박사_학교, 박사_전공)"},
         {"라벨": "실적", "틀": "=\"저널 \" & N(저널_수) & \"편\""}],
  "최대": 30, "펼침": 5}
-대상 is an aggregate LIST formula; 머리/틀 are row context. A line whose result is empty is hidden.
+대상 is an aggregate LIST formula; 머리/틀 are row context. Empty values are handled for you — do not add
+per-case checks: a line is hidden when its result is empty OR when every column it reads is empty for that person
+(`="경력: " & 경력_회사` disappears for someone with no career). Leftover empty brackets like `(~)` are removed.
+Only if the human wants text for missing data (e.g. «경력 없음») write it with IF/IFS/ISBLANK — then the line is kept.
 
 ### 글 (plain text heading/notes)
 {"글": "채용 현황 요약 — 매주 월요일 확인"}
