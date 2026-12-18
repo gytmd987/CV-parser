@@ -135,6 +135,13 @@ def _기록(me: User, cid: str, 비고: str, 항목: str = "", 새값: str = "")
 ## 그 밖의 관리 (재분석 · 수상 · 대표 논문 · 첨부 · 표 모양 · 과제 다듬기 · 메일 템플릿)
 - 먼저 `manage_guide` 를 읽는다. **메일 발송은 할 수 없다** — 템플릿만 준비하고, 보내는 것은 사람이 한다.
 
+## 팀 스킬 · 팀 메모 (일을 시작할 때)
+- `assistant_context` 로 팀 메모(늘 지킬 규칙)와 팀 스킬 목록(이름 · 언제 쓰는지)을 본다.
+- 시킨 일이 어떤 스킬의 설명에 맞으면 `skill_get(이름)` 으로 절차를 읽고 그대로 한다
+  (참고 파일은 `skill_file`). 스킬 안의 스크립트는 실행하지 않는다.
+- `schedule_list` · `schedule_save` · `schedule_delete` 는 사용자 PC 의 CV 에이전트가 정해진 때 하는
+  예약 작업이다. 사람이 시킬 때만 만든다.
+
 ## 그 밖에
 - `candidates_search` · `candidate_get` · `projects_list` 로 저장된 정보를 본다.
 - `candidate_update` 로 지원자 항목 하나를 고친다 (사람이 시킨 것만). 이전값이 지금 값과
@@ -721,6 +728,7 @@ def _venue_list_remove(me: User, args: dict) -> dict:
 
 
 # 대시보드 도구 — 따로 둔 모듈 (`agent_dash.py`). 설명서도 거기 있고 에이전트만 받는다.
+from . import agent_assistant as _도우미도구  # noqa: E402
 from . import agent_dash as _대시  # noqa: E402
 
 from . import agent_fields as _열도구  # noqa: E402
@@ -728,7 +736,8 @@ from . import agent_manage as _관리도구  # noqa: E402
 from . import agent_recruit as _채용도구  # noqa: E402
 
 for _이름, _설명, _입력모양, _권한, _처리 in [*_대시.도구목록(), *_열도구.도구목록(),
-                                         *_채용도구.도구목록(), *_관리도구.도구목록()]:
+                                         *_채용도구.도구목록(), *_관리도구.도구목록(),
+                                         *_도우미도구.도구목록()]:
     도구들[_이름] = 도구(_이름, _설명, _입력모양, _권한, _처리)
 
 
@@ -779,7 +788,10 @@ def _privacy_check(me: User, args: dict) -> dict:
     "dash_guide", "dash_reference", "dash_list", "dash_get", "dash_preview", "fields_guide",
     "fields_list", "field_values_get", "recruit_guide", "recruit_list", "recruit_get", "org_list",
     "manage_guide", "candidate_awards_get", "mail_templates", "mail_history", "privacy_check",
+    *_도우미도구.읽기,
 })
+#: MCP 도구 목록에 싣지 않는 내부 도구 (PC 의 CV 에이전트 프로그램만 부른다)
+숨김 = _도우미도구.숨김
 
 
 def 부르기(me: User, 이름: str, args: dict | None) -> dict:

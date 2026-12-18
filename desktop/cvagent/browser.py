@@ -6,6 +6,8 @@
 - 내가 쓰는 브라우저와 따로 노는 전용 프로필(~/.cvagent/browser-profile)을 쓴다. 쿠키 · 로그인이 남아
   구글이 «처음 보는 손님» 으로 덜 본다. 이 프로필 창을 보이게 해서 구글에 한 번 로그인해 두면 더 좋다.
 - 그래도 구글이 확인을 띄우면 창을 화면 안으로 옮겨 사람이 한 번 풀게 하고, 다시 밖으로 뺀다.
+- 페이지 안에서 누르기 · 쓰기 · 내리기 · 뒤로도 한다. 읽을 때마다 누를 수 있는 것(링크 · 단추 · 입력칸)에
+  번호를 매겨 돌려주고, 모델은 그 번호로 고른다. 무엇을 눌러도 되는지는 에이전트(agent.py)가 먼저 거른다.
 - Playwright 객체는 만든 스레드에서만 써야 해서, 브라우저 일은 전부 이 클래스의 전용 스레드가 한다.
 """
 
@@ -16,7 +18,7 @@ import queue
 import random
 import re
 import threading
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 #: 모델에게 줄 페이지 글자 수 상한 (컨텍스트를 아낀다)
 TEXT_LIMIT = 12000
@@ -33,6 +35,8 @@ class PageResult:
     text: str
     links: list[dict]
     shot: str = ""          # data:image/jpeg;base64,... (화면 표시용)
+    #: 누를 수 있는 것 [{n, tag, type, role, text, href, download, pw, form_pw}] — 번호로 누른다
+    elements: list = field(default_factory=list)
 
 
 _본문JS = """() => {
@@ -50,6 +54,41 @@ _링크JS = """() => {
   }
   return 나온것;
 }"""
+
+
+#: 한 번에 번호를 매기는 요소 수 (화면에 보이는 것부터)
+ELEMENT_LIMIT = 50
+
+_요소JS = """(최대) => {
+  document.querySelectorAll('[data-cvagent-n]').forEach(e => e.removeAttribute('data-cvagent-n'));
+  const 고름 = 'a[href],button,input,textarea,select,summary,[role=button],[role=link],[role=tab],[role=menuitem],[role=checkbox]';
+  const 높이 = innerHeight;
+  const 보임 = e => { const r = e.getBoundingClientRect(); if (r.width < 2 || r.height < 2) return false;
+    const s = getComputedStyle(e); return s.visibility !== 'hidden' && s.display !== 'none' && !e.disabled
+      && !(e.tagName === 'INPUT' && e.type === 'hidden'); };
+  const 후보 = [...document.querySelectorAll(고름)].filter(보임);
+  const 안 = e => { const r = e.getBoundingClientRect(); return r.bottom > 0 && r.top < 높이 ? 0 : 1; };
+  후보.sort((a, b) => 안(a) - 안(b) || a.getBoundingClientRect().top - b.getBoundingClientRect().top);
+  const 나온 = [];
+  for (const e of 후보) {
+    if (나온.length >= 최대) break;
+    const tag = e.tagName.toLowerCase();
+    let 글 = (e.innerText || (tag === 'input' && !['password'].includes(e.type) ? e.value : '') || e.getAttribute('aria-label')
+             || e.getAttribute('title') || e.getAttribute('placeholder') || e.getAttribute('alt') || '').trim();
+    if (!글 && tag === 'a') { const im = e.querySelector('img[alt]'); if (im) 글 = im.alt; }
+    글 = 글.replace(/\\s+/g, ' ').slice(0, 80);
+    if (!글 && tag === 'a' && !e.href) continue;
+    const n = 나온.length + 1;
+    e.setAttribute('data-cvagent-n', String(n));
+    나온.push({n, tag, type: (e.getAttribute('type') || '').toLowerCase(), role: e.getAttribute('role') || '',
+             text: 글, href: tag === 'a' ? e.href : '', download: e.hasAttribute('download'),
+             pw: tag === 'input' && e.type === 'password',
+             form_pw: !!(e.form && e.form.querySelector('input[type=password]'))});
+  }
+  return 나온;
+}"""
+
+_위치JS = "() => { const h = document.documentElement.scrollHeight || 1; return Math.min(1, scrollY / h); }"
 
 
 def _캡차인가(url: str, 글: str) -> bool:
@@ -185,17 +224,78 @@ class Browser:
                         pg.wait_for_timeout(1200)
             except Exception:  # noqa: BLE001 - 못 펼쳐도 보이는 만큼 읽는다
                 pass
+        return self._결과(pg, 검색)
+
+    def _결과(self, pg, 검색: bool = False, 이어읽기: bool = False) -> PageResult:
         글 = (pg.evaluate(_본문JS) if 검색 else pg.inner_text("body")) or ""
         if 검색 and _캡차인가(pg.url, 글):
             raise CaptchaError(pg.url)
         링크 = pg.evaluate(_링크JS) if 검색 else []
+        try:
+            요소 = pg.evaluate(_요소JS, ELEMENT_LIMIT)
+        except Exception:  # noqa: BLE001 - 요소를 못 읽어도 글은 준다
+            요소 = []
         try:
             사진 = pg.screenshot(type="jpeg", quality=45, full_page=False)
             사진 = "data:image/jpeg;base64," + base64.b64encode(사진).decode()
         except Exception:  # noqa: BLE001
             사진 = ""
         글 = "\n".join(줄.rstrip() for 줄 in 글.splitlines() if 줄.strip())
-        return PageResult(url=pg.url, title=pg.title(), text=글[:TEXT_LIMIT], links=링크, shot=사진)
+        if 이어읽기:
+            # 내린 위치쯤부터 읽는다 (긴 페이지의 뒷부분)
+            try:
+                시작 = max(0, int(len(글) * float(pg.evaluate(_위치JS))) - 300)
+            except Exception:  # noqa: BLE001
+                시작 = 0
+            글 = ("…(앞부분 생략)\n" if 시작 else "") + 글[시작:]
+        return PageResult(url=pg.url, title=pg.title(), text=글[:TEXT_LIMIT], links=링크, shot=사진,
+                          elements=요소)
+
+    def _기다림(self, pg) -> None:
+        for 상태, 한도 in (("domcontentloaded", 10000), ("networkidle", 5000)):
+            try:
+                pg.wait_for_load_state(상태, timeout=한도)
+            except Exception:  # noqa: BLE001 - 계속 불러오는 페이지도 있다
+                pass
+        pg.wait_for_timeout(500)
+
+    def _요소(self, pg, n: int):
+        el = pg.locator(f'[data-cvagent-n="{int(n)}"]').first
+        if not el.count():
+            raise LookupError(f"{n}번이 지금 페이지에 없습니다 (페이지가 바뀌었으면 다시 읽은 번호를 쓰세요).")
+        return el
+
+    def _누르기(self, n: int) -> PageResult:
+        pg = self._페이지()
+        el = self._요소(pg, n)
+        el.evaluate("e => { const a = e.closest('a'); if (a) a.removeAttribute('target'); }")   # 새 탭 대신 이 탭에서
+        el.scroll_into_view_if_needed(timeout=5000)
+        el.click(timeout=10000)
+        self._기다림(pg)
+        return self._결과(pg)
+
+    def _쓰기(self, n: int, 글: str, 제출: bool) -> PageResult:
+        pg = self._페이지()
+        el = self._요소(pg, n)
+        el.scroll_into_view_if_needed(timeout=5000)
+        el.fill("", timeout=10000)
+        el.type(글, delay=random.randint(25, 60))
+        if 제출:
+            el.press("Enter")
+            self._기다림(pg)
+        return self._결과(pg)
+
+    def _내리기(self, 아래: bool) -> PageResult:
+        pg = self._페이지()
+        pg.mouse.wheel(0, 800 if 아래 else -800)
+        pg.wait_for_timeout(900)
+        return self._결과(pg, 이어읽기=True)
+
+    def _뒤로(self) -> PageResult:
+        pg = self._페이지()
+        pg.go_back(wait_until="domcontentloaded", timeout=30000)
+        self._기다림(pg)
+        return self._결과(pg)
 
     def _보이기(self, 보임: bool, 주소: str = "") -> None:
         if self.cfg.browser_mode == "headless":
@@ -229,6 +329,18 @@ class Browser:
         if not 주소.startswith(("http://", "https://")):
             raise ValueError("http(s) 주소만 열 수 있습니다.")
         return self._시켜(self._읽기, 주소, False)
+
+    def click(self, n: int) -> PageResult:
+        return self._시켜(self._누르기, int(n))
+
+    def type(self, n: int, 글: str, 제출: bool = False) -> PageResult:
+        return self._시켜(self._쓰기, int(n), str(글), bool(제출))
+
+    def scroll(self, 아래: bool = True) -> PageResult:
+        return self._시켜(self._내리기, bool(아래))
+
+    def back(self) -> PageResult:
+        return self._시켜(self._뒤로)
 
     def set_visible(self, 보임: bool, 주소: str = "") -> None:
         """창을 보이게(로봇 확인 · 시연) 또는 숨기게 다시 띄운다. 프로필은 그대로라 쿠키가 남는다."""

@@ -8,6 +8,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
+from ..assistant import AssistantStore
 from ..audit import AuditLog
 from ..auth import AuthStore
 from ..dashboards import DashboardStore
@@ -73,3 +74,5 @@ def bootstrap_admin() -> str | None:
     auth.create_user(아이디, "관리자", pw, "관리자", 생성자="(최초 설정)")
     audit.record(아이디, "계정", 아이디, 비고="최초 관리자 계정 생성")
     return 아이디
+#: AI 도우미 · 코워크가 함께 쓰는 스킬 · 팀 메모 · 대화 · 예약
+assistant = AssistantStore(DATA_DIR / "assistant.db")

@@ -12,7 +12,7 @@
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 "Pretendard","맑은 고딕","Malgun Gothic",system-ui,sans-serif;
   display:flex;flex-direction:column;height:100vh}
-header{display:flex;align-items:center;gap:10px;padding:10px 18px;background:var(--card);border-bottom:1px solid var(--line);flex-wrap:wrap}
+header{display:flex;flex-direction:column;align-items:stretch;gap:6px;padding:10px 18px;background:var(--card);border-bottom:1px solid var(--line);flex-wrap:wrap}
 header h1{font-size:17px;margin:0 8px 0 0}
 .pill{font-size:12px;padding:3px 10px;border-radius:999px;background:var(--accent-soft);color:var(--accent)}
 .pill.busy{background:var(--warn-soft);color:var(--warn)}
@@ -61,20 +61,51 @@ body.embed .page img{width:100%}
 .ctx{max-width:900px;margin:0 auto 6px;font-size:12px;color:var(--muted);display:none;align-items:center;gap:6px}
 .ctx.on{display:flex}
 .ctx b{color:var(--fg);font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:70%}
+.hrow{display:flex;align-items:center;gap:8px;width:100%}
+.hrow.sub{gap:12px}
+#ctitle{font-size:13px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1}
+.badge{display:inline-block;min-width:18px;padding:0 5px;border-radius:999px;background:#d92d20;color:#fff;font-size:11px;line-height:18px;text-align:center;margin-left:4px}
+.badge:empty{display:none}
+#drawer{position:fixed;inset:0;top:var(--htop,0);background:var(--bg);z-index:5;display:none;flex-direction:column}
+#drawer.on{display:flex}
+#drawer .dh{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line);background:var(--card)}
+#drawer .dh b{flex:1}
+#drawer .db{flex:1;overflow-y:auto;padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+.ci{display:flex;align-items:center;gap:8px;padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);cursor:pointer}
+.ci.cur{border-color:var(--accent)}
+.ci .t{flex:1;min-width:0}
+.ci .t b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.ci .t small{color:var(--muted)}
+.ci .dot{width:8px;height:8px;border-radius:50%;background:#d92d20;flex:none}
+.ci button{padding:2px 8px}
+.sf{display:flex;flex-direction:column;gap:8px;border:1px solid var(--line);border-radius:10px;padding:12px;background:var(--card)}
+.sf input[type=text],.sf textarea,.sf select,.sf input[type=time],.sf input[type=number]{font:inherit;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg)}
+.sf textarea{height:80px;resize:vertical}
+.sf .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.sf .days label{font-size:13px;display:inline-flex;gap:2px;align-items:center}
+.prop{border:1px dashed var(--warn);background:var(--warn-soft)}
 @media (max-width:640px){.page{flex-direction:column}.page img{width:100%}.msg{max-width:100%}}
 </style>
 </head>
 <body>
 <header>
-  <h1>AI 도우미</h1><span id="st" class="pill">대기</span>
-  <span class="sp"></span>
-  <label class="tg" title="에이전트가 쓰는 전용 브라우저 창을 화면에 보입니다 (로봇 확인 · 시연용)">
-    <input type="checkbox" id="showb"> 브라우저 보기</label>
-  <label class="tg" title="시스템을 고치는 작업도 묻지 않고 바로 실행합니다">
-    <input type="checkbox" id="auto"> 확인 없이 실행</label>
-  <button id="newc">새 대화</button>
-  <button id="stopb" class="danger" disabled>멈추기</button>
+  <div class="hrow">
+    <h1>AI 도우미</h1>
+    <button id="convb" title="지난 대화">대화<span class="badge" id="unread"></span></button>
+    <span id="ctitle"></span>
+    <button id="newc">새 대화</button>
+    <button id="schb" title="정해진 때에 하는 일">예약</button>
+    <button id="stopb" class="danger" disabled>멈추기</button>
+  </div>
+  <div class="hrow sub">
+    <span id="st" class="pill">대기</span><span class="sp"></span>
+    <label class="tg" title="에이전트가 쓰는 전용 브라우저 창을 화면에 보입니다 (로봇 확인 · 시연용)">
+      <input type="checkbox" id="showb"> 브라우저 보기</label>
+    <label class="tg" title="시스템을 고치는 작업도 묻지 않고 바로 실행합니다 (웹 페이지를 읽은 대화에서는 그래도 묻습니다)">
+      <input type="checkbox" id="auto"> 확인 없이 실행</label>
+  </div>
 </header>
+<section id="drawer"><div class="dh"><b id="dtitle"></b><button id="dclose">닫기</button></div><div class="db" id="dbody"></div></section>
 <main><div class="wrap" id="log"></div></main>
 <footer>
   <label class="ctx" id="ctx"><input type="checkbox" id="usectx" checked> 지금 화면 기준: <b id="ctxt"></b></label>
@@ -142,14 +173,15 @@ function render(e){
       const im = d.querySelector('img'); if (im) im.onclick=()=>{const z=document.getElementById('zoom'); z.querySelector('img').src=im.src; z.style.display='flex';};
       break; }
     case 'approval': {
-      const d = add(`<b>이 작업을 실행할까요?</b> — <code>${esc(e.tool)}</code><pre>${esc(JSON.stringify(e.args,null,2))}</pre>`
+      const d = add(`<b>이 작업을 실행할까요?</b> — <code>${esc(e.tool)}</code>${e.why?` <span class="pill">${esc(e.why)}</span>`:''}<pre>${esc(JSON.stringify(e.args,null,2))}</pre>`
         + `<div class="act"><button class="pri">실행</button><button>거절</button></div>`,'card appr');
       const [y,n] = d.querySelectorAll('button');
       y.onclick=()=>api('/api/approve',{id:e.id,ok:true}); n.onclick=()=>api('/api/approve',{id:e.id,ok:false});
       cards['a'+e.id]=d; break; }
     case 'decision': { const d=cards['a'+e.ref]; if(d){ d.querySelector('.act').outerHTML =
         `<div class="act"><span class="pill">${e.ok?'실행함':'거절함'}</span></div>`; } break; }
-    case 'blocked': add(`<b>웹으로 보내지 않았습니다</b> — 지원자 개인정보(${esc((e.hits||[]).join(', '))})가 들어 있었습니다.<pre>${esc(e.text)}</pre>`,'card blocked'); break;
+    case 'blocked': add(`<b>막았습니다</b> — ${esc((e.hits||[]).join(', '))}<pre>${esc(e.text)}</pre>`,'card blocked'); break;
+    case 'proposal': add(`<b>제안</b> (예약 실행이라 실행하지 않음) — <code>${esc(e.tool)}</code><pre>${esc(JSON.stringify(e.args,null,2))}</pre>`,'card prop'); break;
     case 'captcha': {
       const d = add(`<b>구글이 로봇 확인을 요구합니다.</b> 브라우저 창에서 한 번 확인해 주세요.`
         + `<div class="act" style="margin-top:8px;display:flex;gap:8px"><button class="pri">브라우저에서 확인</button><button>확인 끝 — 다시 숨기기</button></div>`,'card captcha');
@@ -160,16 +192,26 @@ function render(e){
     case 'changed': if (!재생중) 부모에게({type:'cvagent-changed'}); break;
   }
 }
+let 대화키 = null, 읽음확인 = 0;
 async function poll(){
   try{
-    const r = await api('/api/events?after='+last);
+    let r = await api('/api/events?after='+last);
+    if (r.conv !== 대화키){        // 다른 대화로 옮겼다 — 처음부터 다시 그린다
+      대화키 = r.conv; last = 0; log.innerHTML = ''; statusEl = null;
+      for (const k in cards) delete cards[k];
+      r = await api('/api/events?after=0');
+    }
     재생중 = (last === 0);          // 처음 받아 오는 지난 기록 — «바뀜» 알림은 다시 띄우지 않는다
     (r.events||[]).forEach(e=>{ render(e); last=e.id; });
     재생중 = false;
     running = !!r.running;
-    st.textContent = running ? '일하는 중' : '대기'; st.className = 'pill'+(running?' busy':'');
+    const 남의일 = running && (r.running_what||'').startsWith('예약');
+    st.textContent = 남의일 ? r.running_what+' 실행 중' : running ? '일하는 중' : '대기';
+    st.className = 'pill'+(running?' busy':'');
+    document.getElementById('ctitle').textContent = r.conv_title || '';
     document.getElementById('stopb').disabled = !running;
     document.getElementById('send').disabled = running;
+    if (Date.now() - 읽음확인 > 15000){ 읽음확인 = Date.now(); 안읽음(); }
     document.getElementById('showb').checked = !!r.browser_visible;
     document.getElementById('auto').checked = !!r.auto_approve;
   }catch(err){ st.textContent='연결 끊김'; }
@@ -183,10 +225,100 @@ async function send(){
 document.getElementById('send').onclick=send;
 document.getElementById('inp').addEventListener('keydown',e=>{ if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();send();} });
 document.getElementById('stopb').onclick=()=>api('/api/stop',{});
-document.getElementById('newc').onclick=()=>api('/api/reset',{}).then(r=>{ if(r.error) add(esc(r.error),'card err'); });
+document.getElementById('newc').onclick=()=>api('/api/reset',{}).then(r=>{ drawer.classList.remove('on'); if(r.error) add(esc(r.error),'card err'); });
 document.getElementById('showb').onchange=e=>api('/api/browser',{visible:e.target.checked});
 document.getElementById('auto').onchange=e=>api('/api/settings',{auto_approve:e.target.checked});
 document.getElementById('zoom').onclick=e=>{ e.currentTarget.style.display='none'; };
+// --- 지난 대화 · 예약 ------------------------------------------------------------
+const drawer = document.getElementById('drawer'), dbody = document.getElementById('dbody');
+function 서랍(제목){ document.getElementById('dtitle').textContent = 제목;
+  document.documentElement.style.setProperty('--htop', document.querySelector('header').offsetHeight+'px');
+  drawer.classList.add('on'); dbody.innerHTML = '<div class="status">불러오는 중…</div>'; }
+document.getElementById('dclose').onclick = () => drawer.classList.remove('on');
+async function 안읽음(){
+  const r = await api('/api/unread').catch(()=>({}));
+  document.getElementById('unread').textContent = r.n ? r.n : '';
+  부모에게({type:'cvagent-unread', n: r.n||0});
+}
+async function 대화들(){
+  서랍('지난 대화');
+  const r = await api('/api/convs');
+  if (r.error){ dbody.innerHTML = `<div class="card err">${esc(r.error)}</div>`; return; }
+  dbody.innerHTML = (r.convs||[]).length ? '' : '<div class="status">아직 저장된 대화가 없습니다.</div>';
+  for (const c of r.convs||[]){
+    const d = document.createElement('div'); d.className = 'ci'+(c.id===r.current?' cur':'');
+    d.innerHTML = (c.읽음?'':'<span class="dot" title="안 읽음"></span>')
+      + `<div class="t"><b>${esc(c.제목||'새 대화')}</b><small>${esc(c.고친때||'')}</small></div><button title="지우기">지우기</button>`;
+    d.onclick = async ev => {
+      if (ev.target.tagName === 'BUTTON'){
+        ev.stopPropagation(); if (!confirm('이 대화를 지웁니다.')) return;
+        const x = await api('/api/conv/delete',{id:c.id}); if (x.error) alert(x.error); 대화들(); 안읽음(); return; }
+      const x = await api('/api/conv/open',{id:c.id}); if (x.error){ alert(x.error); return; }
+      drawer.classList.remove('on'); 안읽음();
+    };
+    dbody.appendChild(d);
+  }
+}
+const 요일들 = ['월','화','수','목','금','토','일'];
+function 주기글(p){ if(!p) return '';
+  if (p.종류==='간격') return `${p.시간}시간마다`;
+  if (p.종류==='매주') return `매주 ${(p.요일||[]).map(i=>요일들[i]).join('·')} ${p.시각}`;
+  return `${p.종류} ${p.시각}`; }
+function 예약폼(s){
+  s = s || {주기:{종류:'평일',시각:'09:00'}, 켜짐:true}; const p = s.주기||{};
+  const f = document.createElement('div'); f.className='sf';
+  f.innerHTML = `<b>${s.id?'예약 고치기':'새 예약'}</b>
+    <input type="text" name="이름" placeholder="이름 (예: 주간 검토 정리)" value="${esc(s.이름||'')}">
+    <textarea name="할일" placeholder="그때 AI 에게 시킬 말 (예: 검토 필요한 지원자를 정리해서 알려줘)">${esc(s.할일||'')}</textarea>
+    <div class="row"><select name="종류">${['매일','평일','매주','간격'].map(k=>`<option${k===p.종류?' selected':''}>${k}</option>`).join('')}</select>
+      <input type="time" name="시각" value="${esc(p.시각||'09:00')}">
+      <span class="ivl"><input type="number" name="시간" min="1" max="168" value="${esc(p.시간||6)}" style="width:70px"> 시간마다</span></div>
+    <div class="row days">${요일들.map((d,i)=>`<label><input type="checkbox" value="${i}"${(p.요일||[]).includes(i)?' checked':''}>${d}</label>`).join('')}</div>
+    <label class="tg"><input type="checkbox" name="켜짐"${s.켜짐?' checked':''}> 켜짐</label>
+    <div class="row"><button class="pri">저장</button><button type="button" class="cancel">취소</button></div>`;
+  const 종류 = f.querySelector('[name=종류]');
+  const 보임 = () => { const k = 종류.value;
+    f.querySelector('[name=시각]').style.display = k==='간격'?'none':'';
+    f.querySelector('.ivl').style.display = k==='간격'?'':'none';
+    f.querySelector('.days').style.display = k==='매주'?'':'none'; };
+  종류.onchange = 보임; 보임();
+  f.querySelector('.cancel').onclick = 예약들;
+  f.querySelector('.pri').onclick = async () => {
+    const k = 종류.value, 주기 = {종류:k};
+    if (k==='간격') 주기.시간 = +f.querySelector('[name=시간]').value;
+    else { 주기.시각 = f.querySelector('[name=시각]').value;
+      if (k==='매주') 주기.요일 = [...f.querySelectorAll('.days input:checked')].map(x=>+x.value); }
+    const x = await api('/api/schedule/save', {id:s.id, 이름:f.querySelector('[name=이름]').value,
+      할일:f.querySelector('[name=할일]').value, 주기, 켜짐:f.querySelector('[name=켜짐]').checked});
+    if (x.error){ alert(x.error); return; } 예약들(); };
+  return f;
+}
+async function 예약들(){
+  서랍('예약');
+  const r = await api('/api/schedules');
+  if (r.error && !r.schedules){ dbody.innerHTML = `<div class="card err">${esc(r.error)}</div>`; return; }
+  dbody.innerHTML = '<div class="status">정해진 때에 AI 가 할 일입니다. 이 프로그램이 켜져 있을 때 실행되고, '
+    + '결과는 «대화» 에 안 읽음으로 남습니다. 예약 실행에서는 시스템을 고치지 않고 제안만 남깁니다.'
+    + (r.enabled ? '' : ' <b>이 PC 에서는 예약 실행이 꺼져 있습니다 (CVAGENT_SCHEDULES=0).</b>')
+    + (r.error ? ` <b>마지막 확인 오류: ${esc(r.error)}</b>` : '') + '</div>';
+  for (const s of r.schedules||[]){
+    const d = document.createElement('div'); d.className='ci';
+    d.innerHTML = `<div class="t"><b>${esc(s.이름)}${s.켜짐?'':' (꺼짐)'}</b><small>${esc(주기글(s.주기))}`
+      + `${s.마지막실행?' · 마지막 '+esc(s.마지막실행):''}</small></div>`
+      + '<button class="run">지금 실행</button><button class="ed">고치기</button><button class="del">지우기</button>';
+    d.querySelector('.run').onclick = async () => { const x = await api('/api/schedule/run',{id:s.id});
+      if (x.error) alert(x.error); else drawer.classList.remove('on'); };
+    d.querySelector('.ed').onclick = () => { dbody.innerHTML=''; dbody.appendChild(예약폼(s)); };
+    d.querySelector('.del').onclick = async () => { if (!confirm('이 예약을 지웁니다.')) return;
+      const x = await api('/api/schedule/delete',{id:s.id}); if (x.error) alert(x.error); 예약들(); };
+    dbody.appendChild(d);
+  }
+  const 새 = document.createElement('button'); 새.textContent = '+ 새 예약'; 새.className='pri';
+  새.onclick = () => { dbody.innerHTML=''; dbody.appendChild(예약폼(null)); };
+  dbody.appendChild(새);
+}
+document.getElementById('convb').onclick = 대화들;
+document.getElementById('schb').onclick = 예약들;
 empty(); poll(); 부모에게({type:'cvagent-ready'});
 </script>
 </body>

@@ -43,7 +43,7 @@ def 패널끼우기(html: bytes) -> bytes:
     return html[:i] + _패널태그 + html[i:] if i >= 0 else html + _패널태그
 
 
-def make_server(agent, browser, port: int, system_url: str, key: str | None = None):
+def make_server(agent, browser, port: int, system_url: str, key: str | None = None, 예약기=None):
     key = key or secrets.token_urlsafe(24)
     대상 = urllib.parse.urlparse(system_url)
     대상호스트 = 대상.hostname or "localhost"
@@ -132,18 +132,64 @@ def make_server(agent, browser, port: int, system_url: str, key: str | None = No
             if 경로 == "/api/events" and 방법 == "GET":
                 n = int((q.get("after") or ["0"])[0] or 0)
                 return self._보내기(200, {"events": agent.events_after(n), "running": agent.running,
-                                         "browser_visible": browser.visible, "auto_approve": agent.auto_approve,
-                                         "who": getattr(agent, "who", "")})
+                                         "running_what": agent.running_what, "conv": agent.지금.키,
+                                         "conv_id": agent.지금.cid, "conv_title": agent.지금.제목,
+                                         "browser_visible": browser.visible, "auto_approve": agent.auto_approve})
+            if 경로 == "/api/convs" and 방법 == "GET":
+                try:
+                    목록 = agent.대화목록()
+                except Exception as exc:  # noqa: BLE001
+                    return self._보내기(502, {"error": f"대화 목록을 못 읽었습니다: {exc}"})
+                return self._보내기(200, {"convs": 목록, "current": agent.지금.cid})
+            if 경로 == "/api/unread" and 방법 == "GET":
+                try:
+                    n = sum(1 for c in agent.대화목록() if not c.get("읽음", 1))
+                except Exception:  # noqa: BLE001
+                    n = 0
+                return self._보내기(200, {"n": n, "running": agent.running, "running_what": agent.running_what})
+            if 경로 == "/api/schedules" and 방법 == "GET":
+                ok, 글, 구조 = agent.mcp.call("schedule_list", {})
+                if not ok:
+                    return self._보내기(502, {"error": 글})
+                return self._보내기(200, {"schedules": (구조 or {}).get("예약") or [],
+                                         "enabled": 예약기 is not None,
+                                         "error": getattr(예약기, "마지막오류", "")})
             if 방법 != "POST":
                 return self._보내기(404, {"error": "없는 주소"})
             d = self._json()
+            if 경로 in ("/api/conv/open", "/api/conv/delete"):
+                if agent.running and agent.활성 is agent.지금:
+                    return self._보내기(409, {"error": "하던 일을 멈춘 뒤에 다른 대화로 옮기세요"})
+                try:
+                    (agent.열기 if 경로.endswith("open") else agent.지우기)(int(d.get("id") or 0))
+                except Exception as exc:  # noqa: BLE001
+                    return self._보내기(400, {"error": str(exc)})
+                return self._보내기(200, {"ok": True})
+            if 경로 in ("/api/schedule/save", "/api/schedule/delete"):
+                도구 = "schedule_save" if 경로.endswith("save") else "schedule_delete"
+                인자 = {k: d[k] for k in ("id", "이름", "할일", "주기", "켜짐") if k in d and d[k] not in (None, "")}
+                ok, 글, 구조 = agent.mcp.call(도구, 인자)
+                return self._보내기(200 if ok else 400, 구조 if ok else {"error": 글})
+            if 경로 == "/api/schedule/run":
+                if 예약기 is None:
+                    return self._보내기(400, {"error": "이 PC 에서는 예약 실행이 꺼져 있습니다 (CVAGENT_SCHEDULES)"})
+                ok, 글, 구조 = agent.mcp.call("schedule_list", {})
+                예약 = next((x for x in (구조 or {}).get("예약") or [] if x["id"] == d.get("id")), None) if ok else None
+                if 예약 is None:
+                    return self._보내기(404, {"error": "없는 예약입니다"})
+                import time as _t
+                if not 예약기.실행(예약, _t.strftime("%Y-%m-%d %H:%M")):
+                    return self._보내기(409, {"error": "하던 일이 끝난 뒤에 다시 누르세요"})
+                return self._보내기(200, {"ok": True})
             if 경로 == "/api/send":
                 글 = str(d.get("text") or "").strip()
                 if not 글:
                     return self._보내기(400, {"error": "할 말을 적어 주세요"})
-                if agent.running:
-                    return self._보내기(409, {"error": "아직 하던 일이 있습니다 (멈추기를 누르거나 기다리세요)"})
-                agent.running = True
+                if not agent.차지("대화"):
+                    무엇 = agent.running_what
+                    return self._보내기(409, {"error": f"{무엇} 실행 중입니다 — 끝난 뒤에 보내세요"
+                                             if 무엇.startswith("예약") else
+                                             "아직 하던 일이 있습니다 (멈추기를 누르거나 기다리세요)"})
                 맥락 = d.get("context") if isinstance(d.get("context"), dict) else None
                 threading.Thread(target=agent.run, args=(글, 맥락), daemon=True).start()
                 return self._보내기(200, {"ok": True})
@@ -153,7 +199,7 @@ def make_server(agent, browser, port: int, system_url: str, key: str | None = No
                 agent.stop()
                 return self._보내기(200, {"ok": True})
             if 경로 == "/api/reset":
-                if agent.running:
+                if agent.running and agent.활성 is agent.지금:
                     return self._보내기(409, {"error": "하던 일을 멈춘 뒤에 새 대화를 시작하세요"})
                 agent.reset()
                 return self._보내기(200, {"ok": True})

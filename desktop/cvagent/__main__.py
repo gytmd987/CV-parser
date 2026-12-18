@@ -9,6 +9,7 @@ from .agent import Agent
 from .browser import Browser
 from .config import Config
 from .mcp import MCPClient, MCPError
+from .scheduler import 예약실행기
 from .web import make_server
 
 
@@ -29,7 +30,8 @@ def main() -> int:
     print(f"시스템 연결: 도구 {len(mcp.tools)}개")
     browser = Browser(cfg)
     agent = Agent(cfg, mcp, browser)
-    서버, 열쇠 = make_server(agent, browser, cfg.port, cfg.system_url)
+    예약기 = 예약실행기(agent).start() if cfg.schedules else None
+    서버, 열쇠 = make_server(agent, browser, cfg.port, cfg.system_url, 예약기=예약기)
     주소 = f"http://127.0.0.1:{cfg.port}/__agent/start?k={열쇠}"
     print(f"지원자 관리 시스템 + AI 도우미: http://127.0.0.1:{cfg.port}/")
     print("  (처음엔 아래 주소로 열립니다 — 열쇠가 들어 있으니 남에게 보내지 마세요)")
@@ -41,6 +43,8 @@ def main() -> int:
     except KeyboardInterrupt:
         pass
     finally:
+        if 예약기:
+            예약기.stop()
         agent.stop()
         browser.close()
     return 0

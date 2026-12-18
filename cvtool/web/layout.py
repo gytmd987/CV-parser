@@ -49,12 +49,12 @@ body{margin:0;background:var(--bg);color:var(--txt);
  font:14px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI Variable Text","Segoe UI",
  Roboto,"Pretendard","Apple SD Gothic Neo","Noto Sans KR","맑은 고딕",sans-serif;
  -webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
-header{background:var(--card);color:var(--txt);padding:0 20px;display:flex;gap:2px;
+header{background:var(--card);color:var(--txt);padding:0 20px;display:flex;gap:2px;flex-wrap:wrap;
  align-items:stretch;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:50}
 header a{color:var(--muted);text-decoration:none;font-weight:550;font-size:13.5px;
  display:flex;align-items:center;padding:13px 12px;border-bottom:2px solid transparent;
  white-space:nowrap}
-header .brand{color:var(--txt);font-weight:750;font-size:15px;letter-spacing:-.01em;
+header .brand{color:var(--txt);font-weight:750;font-size:15px;letter-spacing:-.01em;white-space:nowrap;
  margin-right:10px;padding-right:16px;border-right:1px solid var(--line);
  border-bottom:0;align-self:center;padding-top:0;padding-bottom:0}
 header a:hover{color:var(--txt);text-decoration:none}
@@ -85,7 +85,7 @@ header a.helpbtn{align-self:center;width:26px;height:26px;padding:0;margin:0 6px
 header a.helpbtn:hover{border-color:var(--accent);color:var(--accent);text-decoration:none}
 /* 오른쪽 끝의 '누구로 들어와 있나'. 두 글자가 아래위로 어긋나 보이지 않게
    같은 줄에 세우고, 역할은 작은 딱지로 붙인다. */
-header .who{display:flex;align-items:center;gap:6px;color:var(--muted);
+header .who{display:flex;align-items:center;gap:6px;color:var(--muted);white-space:nowrap;
  font-size:12.5px;padding:0 4px}
 header .who b{font-weight:650;font-size:11px;color:var(--txt2);background:var(--bg);
  border:1px solid var(--line);border-radius:99px;padding:1px 8px}
@@ -681,8 +681,6 @@ def _탭들(me: User | None, badge: str,
           (f"메일 발송이력{메일배지}", "/mail/log")),
          can(me, "메일_템플릿")),
         ("대시보드", "/dash", ("/dash",), (), can(me, "대시보드_조회")),
-        # 사용자 PC 의 CV 에이전트와 붙는 자리 (desktop/cvagent)
-        ("AI 도우미", "/ai", ("/ai",), (), can(me, "지원자_목록")),
     ]
     return [(라벨, 주소, 소속, 하위)
             for 라벨, 주소, 소속, 하위, 보임 in 후보 if 보임]
@@ -700,6 +698,7 @@ def _설정들(me: User | None, badge: str) -> list[tuple[str, str, tuple[str, .
         ("변경 이력", "/history", ("/history",), can(me, "변경이력_조회")),
         ("운영 설정", "/admin/settings", ("/admin/settings",), can(me, "운영_설정")),
         ("사내 코워크 연결", "/admin/agent", ("/admin/agent",), can(me, "에이전트_관리")),
+        ("AI 스킬 · 팀 메모", "/admin/assistant", ("/admin/assistant",), can(me, "에이전트_관리")),
         ("외부 탭", "/admin/tabs", ("/admin/tabs",), can(me, "운영_설정")),
         ("알림 메일", "/admin/notify", ("/admin/notify",), can(me, "운영_설정")),
     ]

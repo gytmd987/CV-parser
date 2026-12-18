@@ -65,6 +65,10 @@ class Config:
     port: int = 8765
     #: 한 번의 요청에서 도구를 부르는 최대 횟수
     max_steps: int = 30
+    #: 한 번의 요청에서 브라우저를 쓰는(검색 · 열기 · 누르기 …) 최대 횟수
+    max_browser_actions: int = 25
+    #: 예약 작업을 이 PC 에서 실행 (켜져 있는 동안 1분마다 확인)
+    schedules: bool = True
     #: 고치는 도구를 사람 확인 없이 바로 실행 (기본은 확인)
     auto_approve: bool = False
     profile_dir: Path = field(default_factory=lambda: HOME / "browser-profile")
@@ -83,9 +87,9 @@ class Config:
             setattr(c, 이름, str(g(이름, getattr(c, 이름))))
         for 이름 in ("llm_timeout", "llm_temperature"):
             setattr(c, 이름, float(g(이름, getattr(c, 이름))))
-        for 이름 in ("llm_max_tokens", "port", "max_steps"):
+        for 이름 in ("llm_max_tokens", "port", "max_steps", "max_browser_actions"):
             setattr(c, 이름, int(g(이름, getattr(c, 이름))))
-        for 이름 in ("thinking", "show_browser", "auto_approve"):
+        for 이름 in ("thinking", "show_browser", "auto_approve", "schedules"):
             setattr(c, 이름, _참(g(이름, "1" if getattr(c, 이름) else "0")))
         if g("profile_dir", ""):
             c.profile_dir = Path(g("profile_dir", ""))

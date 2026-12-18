@@ -15,7 +15,7 @@ import urllib.parse
 
 from ...config import settings, 운영항목
 from ...auth import User
-from ..agent_tools import 도구들, 도구오류, 부르기, 설명서, 읽기전용
+from ..agent_tools import 도구들, 도구오류, 부르기, 설명서, 숨김, 읽기전용
 from ..jobs import _resume_jobs
 from ..layout import _page, _알림, _없는주소
 from ..router import 라우트, 공개
@@ -150,7 +150,7 @@ def _agent_page(handler, me: User, msg: str = "", err: str = "", 새토큰: str 
         "type": "http", "url": 주소, "headers": {"Authorization": "Bearer cvt_발급받은토큰"}}}},
         ensure_ascii=False, indent=2)
     도구줄 = "".join(f"<tr><td class='ctl'><code>{html.escape(t.이름)}</code></td><td class='ctl'>{html.escape(t.설명)}</td></tr>"
-                   for t in 도구들.values())
+                   for t in 도구들.values() if t.이름 not in 숨김)
     return _page(
         "사내 코워크 연결",
         _알림(msg=msg, err=err) + 새것
@@ -301,7 +301,7 @@ def _본문json(self):
 
 def _도구정의() -> list[dict]:
     return [{"name": t.이름, "description": t.설명, "inputSchema": t.입력,
-             "annotations": {"readOnlyHint": t.이름 in 읽기전용}} for t in 도구들.values()]
+             "annotations": {"readOnlyHint": t.이름 in 읽기전용}} for t in 도구들.values() if t.이름 not in 숨김]
 
 
 def _mcp_하나(me: User, 요청) -> dict | None:
