@@ -1,4 +1,4 @@
-"""설정 › AI 스킬 · 팀 메모 — AI 도우미(PC 의 CV 에이전트)와 사내 코워크가 함께 쓰는 것. 관리자만.
+"""설정 › AI 스킬 · 팀 메모 — AI 어시스턴트(PC 의 CV 에이전트)와 사내 코워크가 함께 쓰는 것. 관리자만.
 
 - 팀 메모: 늘 지킬 규칙. 모든 대화의 지시문에 들어간다.
 - 스킬: 업무 절차서. Claude/코워크 스킬(SKILL.md 또는 그 폴더 zip)을 그대로 올리거나 여기서 쓴다.
@@ -106,7 +106,7 @@ def _page_html(me: User, msg: str, err: str, 볼것: dict | None, 고칠것: dic
     본문 = (
         _알림(msg=msg, err=err) + 보기 + 고치기
         + "<div class='card'><h2>AI 스킬 · 팀 메모</h2>"
-        "<p class='muted'>AI 도우미(각자 PC 의 CV 에이전트)와 사내 코워크가 <b>함께</b> 씁니다. "
+        "<p class='muted'>AI 어시스턴트(각자 PC 의 CV 에이전트)와 사내 코워크가 <b>함께</b> 씁니다. "
         "팀 메모는 모든 대화에 들어가고, 스킬은 이름 · 설명만 늘 보이다가 일이 그 설명에 맞으면 AI 가 본문을 읽어 "
         "그 절차대로 합니다.</p>"
         "<h3 style='font-size:15px'>팀 메모</h3>"
@@ -125,7 +125,7 @@ def _page_html(me: User, msg: str, err: str, 볼것: dict | None, 고칠것: dic
         "그림 …)도 같이 저장합니다. 스크립트는 서버가 아니라 <b>각자 PC 의 CV 에이전트가 실행</b>합니다 (실행 전에 "
         "확인을 받습니다. 스크립트가 쓰는 패키지는 그 PC 의 파이썬에 깔려 있어야 합니다).</p>"
         "<p class='muted'>사내 코워크에게 «이 스킬들 시스템으로 옮겨 줘» 처럼 시켜도 됩니다 (MCP <code>skill_save</code> · "
-        "<code>team_memo_save</code>, 운영 설정 «팀 스킬 · 팀 메모 고치기 허용» 이 켜져 있을 때). 지우기는 여기서만 합니다.</p>"
+        "<code>team_memo_save</code>, 시스템 설정 «팀 스킬 · 팀 메모 수정 허용» 이 켜져 있을 때). 지우기는 여기서만 합니다.</p>"
         "<form method='post' action='/admin/assistant/upload' enctype='multipart/form-data' class='mergebar'>"
         "<input type='file' name='파일' accept='.md,.zip,.txt' required> <button>올리기</button></form>"
         "<h3 style='font-size:15px;margin-top:18px'>직접 쓰기</h3>" + _스킬폼(None) + "</div>")
@@ -150,7 +150,7 @@ def post_admin_assistant_memo(self, me, path):
     글 = _폼(self).get("글", "")
     전 = assistant.set_memo(글, 누가=me.아이디)
     if 전.strip() != 글.strip():
-        audit.record(me.아이디, "AI 도우미", "팀 메모", 항목="팀 메모", 이전값=전[:500], 새값=글.strip()[:500])
+        audit.record(me.아이디, "AI 어시스턴트", "팀 메모", 항목="팀 메모", 이전값=전[:500], 새값=글.strip()[:500])
     return _가기(self, msg="팀 메모를 저장했습니다.")
     return _없는주소(self)
 
@@ -158,7 +158,7 @@ def post_admin_assistant_memo(self, me, path):
 def _저장(me: User, 정보: dict, *, sid=None, 출처: str = "") -> dict:
     s = assistant.save_skill(정보["이름"], 정보["설명"], 정보["본문"], 파일=정보.get("파일"), 출처=출처,
                              누가=me.아이디, id=sid)
-    audit.record(me.아이디, "AI 도우미", s["이름"], 항목="스킬", 비고="스킬 " + ("고침" if sid else "저장")
+    audit.record(me.아이디, "AI 어시스턴트", s["이름"], 항목="스킬", 비고="스킬 " + ("고침" if sid else "저장")
                  + (f" ({출처})" if 출처 else ""))
     return s
 
@@ -219,7 +219,7 @@ def post_admin_assistant_skill_toggle(self, me, path):
     if not s:
         return _가기(self, err="없는 스킬입니다.")
     assistant.set_skill_on(s["id"], not s["켜짐"], 누가=me.아이디)
-    audit.record(me.아이디, "AI 도우미", s["이름"], 항목="스킬", 비고="스킬 " + ("끔" if s["켜짐"] else "켬"))
+    audit.record(me.아이디, "AI 어시스턴트", s["이름"], 항목="스킬", 비고="스킬 " + ("끔" if s["켜짐"] else "켬"))
     return _가기(self, msg=f"스킬 «{s['이름']}» 을 {'껐' if s['켜짐'] else '켰'}습니다.")
     return _없는주소(self)
 
@@ -230,7 +230,7 @@ def post_admin_assistant_skill_ok(self, me, path):
     if not s:
         return _가기(self, err="없는 스킬입니다.")
     assistant.set_skill_on(s["id"], s["켜짐"], 누가=me.아이디)      # 마지막 고친이를 관리자로
-    audit.record(me.아이디, "AI 도우미", s["이름"], 항목="스킬", 비고=f"에이전트({s['고친이']})가 고친 스크립트 확인함")
+    audit.record(me.아이디, "AI 어시스턴트", s["이름"], 항목="스킬", 비고=f"에이전트({s['고친이']})가 고친 스크립트 확인함")
     return _가기(self, msg=f"스킬 «{s['이름']}» 의 스크립트를 확인했습니다.")
     return _없는주소(self)
 
@@ -240,6 +240,6 @@ def post_admin_assistant_skill_delete(self, me, path):
     이름 = assistant.delete_skill(_sid(self))
     if not 이름:
         return _가기(self, err="없는 스킬입니다.")
-    audit.record(me.아이디, "AI 도우미", 이름, 항목="스킬", 비고="스킬 지움")
+    audit.record(me.아이디, "AI 어시스턴트", 이름, 항목="스킬", 비고="스킬 지움")
     return _가기(self, msg=f"스킬 «{이름}» 을 지웠습니다.")
     return _없는주소(self)

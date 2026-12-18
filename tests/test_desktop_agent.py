@@ -183,7 +183,7 @@ def test_도구_호출이_꺼진_서버면_고치는_법을_알려준다(시스�
 
 
 def test_시스템과_도우미가_한_화면으로_열린다(시스템, web_client):
-    """CV 에이전트 주소로 들어가면 시스템 화면이 그대로 나오고, 모든 화면에 AI 도우미 패널이 붙는다."""
+    """CV 에이전트 주소로 들어가면 시스템 화면이 그대로 나오고, 모든 화면에 AI 어시스턴트 패널이 붙는다."""
     from http.cookiejar import CookieJar
 
     a, llm = _에이전트(시스템, [{"content": "이 지원자는 홍데스크입니다."}])
@@ -201,10 +201,10 @@ def test_시스템과_도우미가_한_화면으로_열린다(시스템, web_cli
         브.open(urllib.request.Request(주소 + "/login", data=urllib.parse.urlencode(
             {"userid": "admin", "password": "pw1234"}).encode()))
         ai = 브.open(주소 + "/ai").read().decode()
-        assert "오른쪽 <b>AI 도우미</b> 패널" in ai and "/__agent/panel.js" in ai
+        assert "오른쪽 <b>AI 어시스턴트</b> 패널" in ai and "/__agent/panel.js" in ai
         assert "홍데스크" in 브.open(주소 + "/candidate?id=DK1").read().decode()
-        assert "내 PC 의 AI 도우미로 열기" in web_client.get("/ai")    # 서버 주소로 바로 들어오면 안내
-        assert "AI 도우미" in 브.open(주소 + "/__agent/chat?embed=1").read().decode()
+        assert "내 PC 의 AI 어시스턴트로 열기" in web_client.get("/ai")    # 서버 주소로 바로 들어오면 안내
+        assert "AI 어시스턴트" in 브.open(주소 + "/__agent/chat?embed=1").read().decode()
 
         def api(path, body=None, 헤더=True):
             req = urllib.request.Request(주소 + "/__agent" + path,

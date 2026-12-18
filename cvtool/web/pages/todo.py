@@ -1,4 +1,4 @@
-"""오늘 할 일 — 여러 탭을 돌아다니며 찾던 «내가 처리할 것» 을 한 화면에.
+"""내 업무 (예전 «오늘 할 일») — 여러 탭을 돌아다니며 찾던 «내가 처리할 것» 을 한 화면에.
 
 네 가지를 모은다.
 
@@ -50,7 +50,7 @@ def _칸(제목: str, 수: int, 설명: str, 표: str, 더보기: str = "", 열�
              "<span class='pill p-완료'>없음</span>")
           + "</h2>")
     속 = (f"<p class='muted'>{설명}</p>" + 표 + 더보기) if 수 else \
-        "<p class='muted'>처리할 것이 없습니다.</p>"
+        "<p class='muted'>모두 처리했습니다.</p>"
     return f"<div class='card todo' id='{열쇠}'>{머리}{속}</div>"
 
 
@@ -94,6 +94,27 @@ def 할일(me: User, 머문날: int = 기본_머문날) -> dict[str, list]:
     return {"이름표": 이름표, "검토": 검토, "메일": 메일, "멈춤": 멈춤, "미배정": 미배정}
 
 
+_수캐시: dict[str, tuple[float, int]] = {}
+
+
+def 할일수(me: User) -> int:
+    """오른쪽 위 «내 업무» 숫자. 화면마다 세면 무거워서 30초 동안은 앞서 센 것을 쓴다."""
+    import time
+
+    열쇠 = me.아이디 if me else ""
+    때, 수 = _수캐시.get(열쇠, (0.0, 0))
+    if time.monotonic() - 때 < 30:
+        return 수
+    try:
+        자료 = 할일(me)
+        수 = (len(자료["검토"]) + sum(len(남은) for _t, 남은 in 자료["메일"]) + len(자료["멈춤"])
+             + len(자료["미배정"]))
+    except Exception:  # noqa: BLE001 - 숫자 하나 때문에 화면이 안 뜨면 안 된다
+        수 = 0
+    _수캐시[열쇠] = (time.monotonic(), 수)
+    return 수
+
+
 def _todo_page(me: User, 머문날: int) -> bytes:
     자료 = 할일(me, 머문날)
     이름표 = 자료["이름표"]
@@ -105,11 +126,11 @@ def _todo_page(me: User, 머문날: int) -> bytes:
         + "</td></tr>"
         for cid, 남은 in 자료["검토"][:50])
     검토칸 = _칸(
-        "검토할 CV", len(자료["검토"]),
-        "자동으로 읽다가 확신하지 못한 곳이 남은 사람입니다. 열어서 원본과 비교해 "
-        "<b>확인함</b> 을 누르면 여기서 빠집니다.",
-        f"<table><tr><th>이름</th><th>확인할 것</th></tr>{검토줄}</table>",
-        "<p><a class='btn sec' href='/?review=1'>전체 명단에서 검토 필요만 보기</a></p>"
+        "CV 검토 필요", len(자료["검토"]),
+        "자동 분석 중 확인이 필요한 항목이 남은 지원자입니다. 원본과 비교한 뒤 "
+        "<b>확인함</b>을 누르면 목록에서 사라집니다.",
+        f"<table><tr><th>이름</th><th>확인할 항목</th></tr>{검토줄}</table>",
+        "<p><a class='btn sec' href='/?review=1'>검토 필요 지원자 전체 보기</a></p>"
         if len(자료["검토"]) > 50 else "", "review")
 
     메일수 = sum(len(남은) for _t, 남은 in 자료["메일"])
@@ -117,12 +138,12 @@ def _todo_page(me: User, 머문날: int) -> bytes:
         f"<tr><td><b>{html.escape(tpl.이름)}</b></td>"
         f"<td>{', '.join(_이름(cid, 이름표) for cid in list(남은)[:8])}"
         + (f" <span class='muted'>외 {len(남은) - 8}명</span>" if len(남은) > 8 else "")
-        + f"</td><td><a class='btn' href='/mail/log?tpl={tpl.id}'>보내러 가기</a></td></tr>"
+        + f"</td><td><a class='btn' href='/mail/log?tpl={tpl.id}'>발송하기</a></td></tr>"
         for tpl, 남은 in 자료["메일"])
     메일칸 = _칸(
-        "안 보낸 메일", 메일수,
-        "템플릿에 정해 둔 <b>보내야 하는 때</b>가 됐는데 아직 못 받은 사람입니다.",
-        f"<table><tr><th>템플릿</th><th>받을 사람</th><th></th></tr>{메일줄}</table>",
+        "발송 대기 메일", 메일수,
+        "템플릿에 설정한 <b>발송 시점</b>이 지났지만 아직 메일을 받지 못한 지원자입니다.",
+        f"<table><tr><th>템플릿</th><th>받는 사람</th><th></th></tr>{메일줄}</table>",
         열쇠="mail")
 
     고르기 = "".join(
@@ -130,36 +151,36 @@ def _todo_page(me: User, 머문날: int) -> bytes:
         for n in 머문날_고르기)
     멈춤줄 = "".join(
         f"<tr><td class='pname'>{_이름(cid, 이름표)}</td>"
-        f"<td>{html.escape(상태)}</td><td>{날}일째</td></tr>"
+        f"<td>{html.escape(상태)}</td><td>{날}일</td></tr>"
         for cid, 상태, 날 in 자료["멈춤"])
     멈춤칸 = _칸(
-        "멈춘 채용", len(자료["멈춤"]),
-        f"채용 중인데 <b>{머문날}일 넘게</b> 단계가 그대로인 사람입니다. "
-        "불합격·최종 합격은 빼고 셉니다.",
-        f"<table><tr><th>이름</th><th>지금 단계</th><th>그대로인 날</th></tr>{멈춤줄}</table>",
-        "<p><a class='btn sec' href='/recruit'>채용 현황으로</a></p>", "stuck")
+        "진행이 멈춘 채용", len(자료["멈춤"]),
+        f"<b>{머문날}일 이상</b> 같은 단계에 머물러 있는 지원자입니다 (최종 합격·불합격 제외).",
+        f"<table><tr><th>이름</th><th>현재 단계</th><th>머문 기간</th></tr>{멈춤줄}</table>",
+        "<p><a class='btn sec' href='/recruit'>채용 현황 보기</a></p>", "stuck")
 
     미배정줄 = "".join(
         f"<tr><td class='pname'>{_이름(cid, 이름표)}</td>"
         f"<td class='muted'>{'' if 날 is None else f'{날}일 전 채용 시작'}</td></tr>"
         for cid, 날 in 자료["미배정"])
     미배정칸 = _칸(
-        "부서·과제 미배정", len(자료["미배정"]),
-        "채용을 시작했지만 부서가 정해지지 않은 사람입니다. 채용 현황에서 고르세요.",
+        "부서 배정 대기", len(자료["미배정"]),
+        "채용이 시작됐지만 부서·과제가 지정되지 않은 지원자입니다. 채용 현황에서 지정해 주세요.",
         f"<table><tr><th>이름</th><th></th></tr>{미배정줄}</table>",
-        "<p><a class='btn sec' href='/recruit'>채용 현황으로</a></p>", "nodept")
+        "<p><a class='btn sec' href='/recruit'>채용 현황 보기</a></p>", "nodept")
 
     합계 = len(자료["검토"]) + 메일수 + len(자료["멈춤"]) + len(자료["미배정"])
     머리 = (
-        "<div class='card'><h1 class='pt'>오늘 할 일 "
+        "<h1 class='pt'>내 업무 "
         + (f"<span class='pill p-안본것'>{합계}</span>" if 합계 else "")
-        + "</h1><p class='muted'>여러 화면에 흩어진 «처리할 것» 을 모았습니다. "
-        "이름을 누르면 그 사람이, 단추를 누르면 처리할 화면이 열립니다.</p>"
+        + "<span class='sub'>처리가 필요한 일을 한곳에 모았습니다. 이름을 누르면 지원자 정보로, "
+        "버튼을 누르면 해당 화면으로 이동합니다.</span></h1>"
         "<form method='get' action='/todo' class='bar'>"
-        f"<label>멈춘 채용 기준 <select name='days' onchange='this.form.submit()'>{고르기}"
-        "</select></label></form></div>"
+        f"<label>진행 멈춤 기준 <select name='days' onchange='this.form.submit()'>{고르기}"
+        "</select></label></form>"
     )
-    return _page("오늘 할 일", 머리 + 검토칸 + 메일칸 + 멈춤칸 + 미배정칸, me=me)
+    _수캐시.pop(me.아이디 if me else "", None)
+    return _page("내 업무", 머리 + 검토칸 + 메일칸 + 멈춤칸 + 미배정칸, me=me)
 
 
 @라우트("GET", "/todo", 권한="지원자_등록")

@@ -109,7 +109,7 @@ def test_rejection_only_blocks_that_applicant(ms, 템플릿, 탈락):
 
 
 def test_dry_run_still_counts_as_sent(ms, 템플릿):
-    """연습 모드 기록도 '보냄' 으로 친다. 안 그러면 진짜로 보낼 때 두 번 간다."""
+    """테스트 모드 기록도 '보냄' 으로 친다. 안 그러면 진짜로 보낼 때 두 번 간다."""
     ms.record("CV-1", 템플릿, "a@b.com", "제목", "본문", "발송안함")
     assert "이미 받았습니다" in ms.blocked_reason("CV-1", 템플릿)
 
@@ -154,7 +154,7 @@ def test_body_is_a_json_string(monkeypatch):
 
 def test_dry_run_does_not_call_the_api(monkeypatch):
     def 폭발(*a, **k):
-        raise AssertionError("연습 모드에서는 API 를 부르면 안 된다")
+        raise AssertionError("테스트 모드에서는 API 를 부르면 안 된다")
 
     monkeypatch.setattr(mailapi.urllib.request, "urlopen", 폭발)
     결과 = mailapi.send("a@b.com", "제목", "본문", dry_run=True)

@@ -44,8 +44,9 @@ GET_정책 = {
     "/login": 공개,
     "/logout": 공개,
     "/favicon.ico": 공개,
+    "/static/fonts/pretendard.woff2": 공개,   # 글꼴 — 로그인 화면에서도 쓴다
     "/help": 허용,                   # 사용법 — 누구나 본다
-    "/todo": 거부,                   # 오늘 할 일 — 지원자 전원을 가로지른다
+    "/todo": 거부,                   # 내 업무 — 지원자 전원을 가로지른다
     "/find": 거부,                   # 과제로 사람 찾기 — 매칭 점수·전원
     "/recruit": 허용,
     "/recruit/export.xlsx": 허용,
@@ -73,7 +74,7 @@ GET_정책 = {
     "/admin/settings": 거부,
     "/admin/agent": 거부,
     "/admin/assistant": 거부,
-    "/ai": 거부,                     # AI 도우미 — 관리자 · 채용담당자만
+    "/ai": 거부,                     # AI 어시스턴트 — 관리자 · 채용담당자만
     "/admin/tabs": 거부,
     "/admin/notify": 거부,
     "/ext": 거부,                    # 외부 탭은 관리자 · 채용담당자만

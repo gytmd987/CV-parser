@@ -7,7 +7,7 @@ import html
 import urllib.parse
 
 from ..state import audit, auth
-from ..layout import _page, _없는주소, 홈
+from ..layout import _page, _없는주소, 앱이름, 홈
 from ..router import 공개, 라우트, 로그인만
 
 
@@ -15,12 +15,16 @@ def _login_page(error: str = "") -> bytes:
     msg = f"<p class='flag'>{html.escape(error)}</p>" if error else ""
     return _page(
         "로그인",
-        f"""<div class='card login'><h2>지원자 관리</h2>{msg}
-        <form method='post' action='/login'>
-        <p><input type='text' name='userid' placeholder='아이디' autofocus style='width:100%'></p>
-        <p><input type='password' name='password' placeholder='비밀번호' style='width:100%'></p>
-        <button type='submit' style='width:100%'>로그인</button></form>
-        <p class='muted'>사내 채용 담당자 전용입니다.</p></div>""",
+        f"""<div class='login'>
+        <section class='hero'><div class='brand'>{html.escape(앱이름)}</div>
+          <div><h1>좋은 인재를<br>더 빠르게 만나는 방법</h1>
+          <p>CV 분석부터 채용 진행, 메일 발송까지 한곳에서 관리하세요.</p></div>
+          <small>사내 채용 담당자 전용 서비스입니다.</small></section>
+        <section class='form'><form method='post' action='/login'>
+          <h2>로그인</h2><span class='muted'>사내 계정으로 로그인해 주세요.</span>{msg}
+          <input type='text' name='userid' placeholder='아이디' autofocus autocomplete='username'>
+          <input type='password' name='password' placeholder='비밀번호' autocomplete='current-password'>
+          <button type='submit'>로그인</button></form></section></div>""",
         nav=False,
     )
 

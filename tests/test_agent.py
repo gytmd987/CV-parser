@@ -1,4 +1,4 @@
-"""운영 설정(화면에서 켜고 끄기) · 에이전트(사내 코워크) 토큰 · MCP · 대신 판단하기."""
+"""시스템 설정(화면에서 켜고 끄기) · 에이전트(사내 코워크) 토큰 · MCP · 대신 판단하기."""
 
 from __future__ import annotations
 
@@ -50,7 +50,7 @@ def _도구(c, 토큰: str, _도구이름: str, **args) -> dict:
 def test_운영_설정을_화면에서_바꾸면_바로_반영된다(web_client):
     c = web_client
     m = c.module
-    assert "운영 설정" in c.get("/admin/settings")
+    assert "시스템 설정" in c.get("/admin/settings")
     c.post("/admin/settings", 이름="mail_dry_run", 값="0")
     assert settings.mail_dry_run is False and settings.화면에서_바꿈("mail_dry_run")
     저장 = json.loads((m.DATA_DIR / "운영설정.json").read_text(encoding="utf-8"))

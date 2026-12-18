@@ -25,7 +25,7 @@ def main() -> int:
         mcp.start()
     except (MCPError, OSError, Exception) as exc:  # noqa: BLE001 - 시작 오류는 사람이 읽게
         print(f"지원자 관리 시스템에 연결하지 못했습니다 ({cfg.system_url}/mcp): {exc}")
-        print("주소 · 토큰 · 시스템의 «에이전트 접속 받기» 설정을 확인하세요.")
+        print("주소 · 토큰 · 시스템의 «에이전트 연결 허용» 설정을 확인하세요.")
         return 1
     print(f"시스템 연결: 도구 {len(mcp.tools)}개")
     browser = Browser(cfg)
@@ -33,10 +33,10 @@ def main() -> int:
     예약기 = 예약실행기(agent).start() if cfg.schedules else None
     서버, 열쇠 = make_server(agent, browser, cfg.port, cfg.system_url, 예약기=예약기)
     주소 = f"http://127.0.0.1:{cfg.port}/__agent/start?k={열쇠}"
-    print(f"지원자 관리 시스템 + AI 도우미: http://127.0.0.1:{cfg.port}/")
+    print(f"지원자 관리 시스템 + AI 어시스턴트: http://127.0.0.1:{cfg.port}/")
     print("  (처음엔 아래 주소로 열립니다 — 열쇠가 들어 있으니 남에게 보내지 마세요)")
     print(f"  {주소}")
-    print("이 창을 닫으면 AI 도우미가 꺼집니다. 시스템은 서버 주소로 계속 쓸 수 있습니다.")
+    print("이 창을 닫으면 AI 어시스턴트가 꺼집니다. 시스템은 서버 주소로 계속 쓸 수 있습니다.")
     webbrowser.open(주소)
     try:
         서버.serve_forever()

@@ -34,7 +34,7 @@ from ..router import 라우트
 # 새 질의 계층을 만들면 화면 숫자와 대시보드 숫자가 어긋난다.
 # ---------------------------------------------------------------------------
 def 대시보드_행(연도: str = "") -> F.Rows:
-    """지원자(전체 명단) / 채용(채용 시작한 사람) 두 묶음.
+    """지원자(지원자 목록) / 채용(채용 시작한 사람) 두 묶음.
 
     연도(입사 목표 연도)를 주면 채용 값은 그 해 건으로 채운다. 안 주면 사람마다
     대표 건 (`RecruitStore.all`).
@@ -494,8 +494,9 @@ def _dash_list_page(me: User, error: str = "", msg: str = "") -> bytes:
     오류 = _알림(err=error)
     return _page(
         "대시보드",
-        알림
-        + "<div class='card'><h2>대시보드 만들기</h2>" + 오류
+        "<h1 class='pt'>대시보드 <span class='sub'>채용 데이터를 원하는 형태로 모아 보는 현황판입니다.</span></h1>"
+        + 알림
+        + "<div class='card'><h2>새 대시보드</h2>" + 오류
         + "<form method='post' action='/dash/add' style='display:flex;gap:8px;flex-wrap:wrap'>"
         "<input type='text' name='name' placeholder='이름 (예: 주간 채용 현황판)'"
         " required style='width:260px'>"
@@ -503,9 +504,9 @@ def _dash_list_page(me: User, error: str = "", msg: str = "") -> bytes:
         "<label class='muted'><input type='checkbox' name='sample' value='1' checked>"
         " 예시 블록 넣기</label>"
         "<button type='submit'>만들기</button></form>"
-        "<p class='muted'>만든 뒤 <b>편집</b> 에서 블록을 쌓습니다. "
-        "예시 블록을 켜 두면 바로 볼 수 있는 것부터 들어갑니다.</p></div>"
-        + f"<div class='card'><h2>대시보드 {len(보드)}개</h2><div class='scroll'>"
+        "<p class='muted'>만든 뒤 <b>편집</b>에서 표 · 차트 블록을 추가하세요. "
+        "예시 블록을 넣으면 기본 현황이 바로 채워집니다.</p></div>"
+        + f"<div class='card'><h2>전체 대시보드 <span class='muted'>{len(보드)}</span></h2><div class='scroll'>"
         "<table data-name='대시보드'><tr><th>이름</th><th>설명</th><th>블록</th>"
         "<th>수정</th><th></th></tr>" + rows + "</table></div>"
         "<p class='muted'>삭제는 <b>만든 사람과 관리자만</b> 할 수 있고, 지운 것은 "
@@ -1052,7 +1053,7 @@ def _이름칸(글: str) -> str | None:
     """칸 글이 **사람 이름**(또는 `가, 나` 처럼 이름 나열)이면 링크를 건 HTML, 아니면 None.
 
     보기 화면에서만 건다 (편집 화면의 미리보기에서는 누르면 편집을 떠난다).
-    같은 이름이 여럿이면 그 이름으로 전체 명단을 찾아 준다 — 아무나 고르면 틀린
+    같은 이름이 여럿이면 그 이름으로 지원자 목록을 찾아 준다 — 아무나 고르면 틀린
     사람에게 간다.
     """
     문맥 = _드릴문맥.get()
@@ -1065,7 +1066,7 @@ def _이름칸(글: str) -> str | None:
         ids = 맵[n]
         주소 = (_사람주소(ids[0]) if len(ids) == 1
               else "/?q=" + urllib.parse.quote(n))
-        뜻 = "상세 보기" if len(ids) == 1 else f"같은 이름 {len(ids)}명 — 전체 명단에서 찾기"
+        뜻 = "상세 보기" if len(ids) == 1 else f"같은 이름 {len(ids)}명 — 지원자 목록에서 찾기"
         return f"<a class='person' href='{주소}' title='{뜻}'>{html.escape(n)}</a>"
 
     if t in 맵:
@@ -1167,7 +1168,7 @@ def _dash_view_page(did: int, me: User, 거르개: dict | None = None) -> bytes:
           "이 주소를 즐겨찾기해 두면 같은 조건으로 다시 열려요.'>i</span>"
         "</form>"
     )
-    기준 = (f"전체 명단 {len(rows.지원자)}명 · 채용 중 {len(rows.채용)}명 기준"
+    기준 = (f"지원자 목록 {len(rows.지원자)}명 · 채용 중 {len(rows.채용)}명 기준"
           + (f" <b>(거름: {html.escape(', '.join(f'{k}={v}' for k, v in 거르개.items()))})</b>"
              if 거르개 else ""))
     return _page(

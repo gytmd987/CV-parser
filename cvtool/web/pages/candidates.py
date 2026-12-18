@@ -1,4 +1,4 @@
-"""전체 명단(지원자 목록) · 지원자 추가(업로드) · 지원자 상세 · 표에서 바로 고치기.
+"""지원자 목록(지원자 목록) · 지원자 추가(업로드) · 지원자 상세 · 표에서 바로 고치기.
 """
 
 from __future__ import annotations
@@ -53,7 +53,7 @@ def _시작하기(me: User) -> str:
     return (
         "<div class='onboard'><h2>처음이시군요. 이렇게 시작하면 돼요.</h2>"
         "<ol class='obsteps'>"
-        "<li><b>CV 올리기</b><span>오른쪽 위 <b>+ 지원자 추가</b> 에서 PDF·워드 파일을 "
+        "<li><b>CV 올리기</b><span>오른쪽 위 <b>지원자 등록</b> 에서 PDF·워드 파일을 "
         "올리면 이름·학력·논문이 자동으로 정리돼요.</span></li>"
         "<li><b>검토 표시 확인</b><span>자동으로 읽다 헷갈린 곳에는 <span class='pill "
         "p-검토필요'>검토</span> 가 붙어요. 열어서 맞는지만 봐 주세요.</span></li>"
@@ -218,14 +218,14 @@ def _dashboard(me: User, q: str = "", review_only: bool = False, 년도: str = "
         <form method='post' action='/candidates/delete' class='selform'>
           <input type='hidden' name='back' value='{html.escape("/" + 조건쿼리)}'>
           <div class='selbar'>
-            <span class='selnone muted'>왼쪽 칸을 체크하면 여러 명에게 메일 보내기 · 채용 시작 ·
+            <span class='selnone muted'>지원자를 선택하면 메일 발송 · 채용 시작 ·
               삭제를 한꺼번에 할 수 있어요.</span>
             <span class='selsome'><b class='selcount'>0명</b> 선택됨
               {묶음단추}<button type='submit' class='danger ghost'
                onclick="return window.confirm('선택한 지원자를 삭제합니다. 되돌릴 수 없습니다.')"
                >선택 삭제</button></span>
           </div>
-          <div class='scroll'><table data-name='전체 명단'
+          <div class='scroll'><table data-name='지원자 목록'
                 data-export='/export.xlsx{조건쿼리}'>
             <tr><th class='ck'><input type='checkbox' onclick="selectVisible(this)"
                 title='보이는 줄만 선택합니다'>
@@ -255,9 +255,9 @@ def _dashboard(me: User, q: str = "", review_only: bool = False, 년도: str = "
 
     알림 = _알림(msg=msg)
     return _page(
-        "전체 명단",
+        "지원자",
         f"""{알림}{''.join(warns)}{처리중알림}
-        <h1 class='pt'>전체 명단 <span class='sub'>{len(records)}명{f' / 전체 {전체}명' if len(records) != 전체 else ''} · 채용 중 {len(채용중)}명</span>{안내}</h1>
+        <h1 class='pt'>지원자 <span class='sub'>{len(records)}명{f' / 전체 {전체}명' if len(records) != 전체 else ''} · 채용 중 {len(채용중)}명</span>{안내}</h1>
         <div class='card'>
           <form method='get' action='/' class='bar searchbar'>
             <input type='search' name='q' value='{html.escape(q)}' placeholder='이름 · 소속 · 학교 · 파일명으로 찾기' style='width:300px'>
@@ -373,7 +373,7 @@ def _엑셀결과카드(만든것: list[str], 빠진것: list[str], 모르는것
         본.append("<p class='muted'>모르는 열은 그냥 넘겼습니다: "
                 + html.escape(", ".join(모르는것[:10])) + "</p>")
     본.append("<p><a class='btn sec' href='/upload'>지원자 추가로</a> "
-            "<a class='btn sec' href='/'>전체 명단으로</a></p></div>")
+            "<a class='btn sec' href='/'>지원자 목록으로</a></p></div>")
     return "".join(본)
 
 
@@ -407,43 +407,42 @@ def _upload_page(me: User, error: str = "", msg: str = "") -> bytes:
     가능 = ", ".join(sorted(SUPPORTED_SUFFIXES))
     등록가능 = can(me, "지원자_등록")
     if not 등록가능:
-        본문 = "<div class='card'><h2>지원자 추가</h2><p>추가 권한이 없습니다.</p></div>"
+        본문 = "<div class='card'><h2>지원자 등록</h2><p>등록 권한이 없습니다.</p></div>"
     else:
         본문 = f"""
-        <div class='card'><h2>CV 올려서 추가</h2>
+        <h1 class='pt'>지원자 등록 <span class='sub'>CV를 올리면 AI가 학력 · 경력 · 연구 실적을 자동으로 정리합니다.</span></h1>
+        <div class='card'><h2>CV로 등록</h2>
           <form method='post' action='/upload' enctype='multipart/form-data'>
             <p><input type='file' name='files' multiple accept='{가능}'></p>
-            <button type='submit'>업로드 후 분석</button>
-            <span class='muted'>여러 개를 한 번에 고를 수 있습니다 ({가능}).</span>
+            <button type='submit'>업로드하고 분석하기</button>
+            <span class='muted'>여러 파일을 한 번에 올릴 수 있습니다 ({가능})</span>
           </form>
-          <p class='muted'>분석은 뒤에서 돌아갑니다. 끝나면 아래 현황에 뜨고
-          <a href='/'>전체 명단</a>에 줄이 생깁니다.</p>
+          <p class='muted'>분석은 백그라운드에서 진행됩니다. 완료되면 아래 처리 현황과
+          <a href='/'>지원자 목록</a>에서 확인할 수 있습니다.</p>
         </div>
-        <div class='card'><h2>CV 없이 지원자 추가</h2>
+        <div class='card'><h2>직접 등록</h2>
           <form method='post' action='/candidate/new'>
             <button type='submit' class='sec'>빈 지원자 만들기</button>
-            <span class='muted'>한 명만 넣을 때. 상세 화면에서 빈 칸을 직접 채웁니다.</span>
+            <span class='muted'>한 명만 등록할 때 사용합니다. 상세 화면에서 정보를 직접 입력하세요.</span>
           </form>
-          <p class='muted' style='margin:14px 0 6px'><b>여러 명 한 번에</b> —
-          지금 표 열 그대로 만든 빈 양식을 받아 채운 뒤 올리세요
-          (열 {len(_엑셀양식열()[0])}개).</p>
+          <p class='muted' style='margin:14px 0 6px'><b>엑셀로 여러 명 등록</b> —
+          양식을 내려받아 작성한 뒤 업로드하세요 (열 {len(_엑셀양식열()[0])}개).</p>
           <form method='post' action='/upload/xlsx' enctype='multipart/form-data'
                 style='display:flex;gap:8px;align-items:center;flex-wrap:wrap'>
-            <a class='btn sec' href='/upload/template.xlsx'>엑셀 양식 받기</a>
+            <a class='btn sec' href='/upload/template.xlsx'>엑셀 양식 내려받기</a>
             <input type='file' name='files' accept='.xlsx'>
-            <button type='submit'>올려서 등록</button>
+            <button type='submit'>업로드</button>
           </form>
-          <p class='muted'>첫 줄(열 이름)은 지우지 마세요. 형식이 틀린 줄만
-          빠지고 나머지는 등록됩니다. 올린 사람은 전부 <b>검토 필요</b> 로
-          표시됩니다 — 손으로 적은 값이라 한 번 보고 넘기라는 뜻입니다.</p>
+          <p class='muted'>첫 줄(열 이름)은 지우지 마세요. 형식이 맞지 않는 줄은 제외하고
+          나머지만 등록됩니다. 엑셀로 등록한 지원자는 모두 <b>검토 필요</b>로 표시됩니다.</p>
         </div>
         {_채우기칸()}
-        <div class='card'><h2>보관 설정</h2>
-          <p class='muted'>원문 텍스트 보관: <b>{보관}</b> ·
+        <div class='card'><h2>보관 정책</h2>
+          <p class='muted'>CV 원문 보관: <b>{보관}</b> ·
           보관 기간 {settings.retention_months}개월
-          (0 = 무제한) · 설정은 <code>.env</code> 에서 바꿉니다.</p>
+          (0 = 무제한) · 변경은 서버의 <code>.env</code> 에서 할 수 있습니다.</p>
         </div>"""
-    return _page("지원자 추가",
+    return _page("지원자 등록",
                  _알림(msg=msg, err=error) + 본문 + _status_table() + _STATUS_POLL_JS,
                  me=me)
 
@@ -1008,7 +1007,7 @@ def _candidate_page(지원자_ID: str, me: User, error: str = "",
         for m in 메일기록
     )
     # 이 한 사람에게 바로 보내기. 예전에는 여기서 **이력만** 볼 수 있어서,
-    # 상세를 보다가 메일을 보내려면 전체 명단으로 돌아가 그 사람을 다시 찾아
+    # 상세를 보다가 메일을 보내려면 지원자 목록으로 돌아가 그 사람을 다시 찾아
     # 체크해야 했다. 보내기 화면은 여러 명을 받게 돼 있으니 한 명만 실어 보낸다.
     보내기단추 = ""
     if can(me, "메일_발송"):
@@ -1794,7 +1793,7 @@ def post_candidates_delete(self, me, path):
 @라우트("POST", '/candidates/start', 권한='채용현황_수정', 거부말='채용 시작은 채용담당자 이상만 할 수 있습니다.')
 @라우트("POST", '/candidates/stop', 권한='채용현황_수정', 거부말='채용 시작은 채용담당자 이상만 할 수 있습니다.')
 def post_candidates_start(self, me, path):
-    # 전체 명단에 있는 사람을 채용 현황으로 올리고 내린다.
+    # 지원자 목록에 있는 사람을 채용 현황으로 올리고 내린다.
     # 줄마다 있는 단추는 id 하나, 묶음 단추는 ids 여럿을 보낸다.
     data = urllib.parse.parse_qs(self._read_body().decode("utf-8", "replace"))
     ids = (data.get("ids") or []) + [
@@ -1825,7 +1824,7 @@ def post_candidates_start(self, me, path):
             건해 = 연도
             바뀜 = recruit.stop(cid, me.아이디, 연도)
         else:
-            # 전체 명단에서 내리면 채용 중인 건을 **모두** 내린다. 하나만 내리면
+            # 지원자 목록에서 내리면 채용 중인 건을 **모두** 내린다. 하나만 내리면
             # 다른 해 건이 남아 «채용 중» 그대로 보인다.
             내릴것 = [건.연도 for 건 in recruit.건들(cid) if 건.시작함]
             건해 = ", ".join(str(y) for y in 내릴것)

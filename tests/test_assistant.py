@@ -1,4 +1,4 @@
-"""AI 도우미 저장소 · 도구 · 설정 화면 — 스킬(SKILL.md · zip) · 팀 메모 · 예약 · 대화."""
+"""AI 어시스턴트 저장소 · 도구 · 설정 화면 — 스킬(SKILL.md · zip) · 팀 메모 · 예약 · 대화."""
 
 from __future__ import annotations
 
@@ -172,7 +172,7 @@ def test_설정_화면에서_팀_메모와_스킬을_관리한다(web_client):
     c = web_client
     m = c.module
     assert "AI 스킬 · 팀 메모" in c.get("/admin/assistant")
-    assert "href='/ai'" not in c.get("/")                     # 위 탭에는 AI 도우미가 없다
+    assert "href='/ai'" not in c.get("/")                     # 위 탭에는 AI 어시스턴트가 없다
     c.post("/admin/assistant/memo", 글="지원자에게 직접 연락하지 않는다")
     assert m.assistant.memo()["글"] == "지원자에게 직접 연락하지 않는다"
 
@@ -251,11 +251,11 @@ def test_코워크가_스킬과_팀_메모를_옮기고_고친다(web_client):
     assert not m.assistant.skill(sid)["고친이"].startswith("agent:")
     assert "AI 가 고친 스크립트" not in c.get("/admin/assistant")
 
-    # 운영 설정으로 끄면 막힌다 · 지우기 도구는 없다
+    # 시스템 설정으로 끄면 막힌다 · 지우기 도구는 없다
     settings.바꾸기({"agent_skill_edit": False})
-    with pytest.raises(AssertionError, match="고치기 허용"):
+    with pytest.raises(AssertionError, match="수정 허용"):
         _도구(c, 토큰, "skill_save", 이름="paper-table2", 본문="z")
-    with pytest.raises(AssertionError, match="고치기 허용"):
+    with pytest.raises(AssertionError, match="수정 허용"):
         _도구(c, 토큰, "team_memo_save", 글="z")
     목록 = {t["name"] for t in _mcp(c, 토큰, {"jsonrpc": "2.0", "id": 1, "method": "tools/list"})[1]["result"]["tools"]}
     assert {"skill_save", "team_memo_save"} <= 목록 and not any("delete" in n and "skill" in n for n in 목록)

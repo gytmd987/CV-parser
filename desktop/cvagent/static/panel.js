@@ -1,4 +1,4 @@
-/* CV 에이전트 — 시스템 화면 오른쪽의 «AI 도우미» 패널.
+/* CV 에이전트 — 시스템 화면 오른쪽의 «AI 어시스턴트» 패널.
    대화 화면(/__agent/chat)을 패널 안에 띄우고, 지금 보고 있는 화면이 무엇인지 알려 준다.
    패널 왼쪽 끝을 끌어 너비를 바꾼다 (기억해 둔다).
    AI 가 시스템을 고치면 «새로고침» 을 띄운다 (사람이 고치던 칸을 날리지 않게 자동으로는 안 한다).
@@ -15,43 +15,45 @@
   const css = document.createElement('style');
   css.textContent = `
     #cvagent-btn{position:fixed;right:18px;bottom:18px;z-index:2147483000;border:0;border-radius:999px;
-      padding:11px 16px;background:#2f6fec;color:#fff;font:600 14px/1 "Pretendard","맑은 고딕",sans-serif;
-      box-shadow:0 4px 14px rgba(0,0,0,.25);cursor:pointer}
-    .cvagent-badge{display:inline-block;min-width:18px;margin-left:6px;padding:0 5px;border-radius:999px;background:#d92d20;
+      padding:13px 22px;background:#000;color:#fff;font:700 14px/1 "BrandText","Pretendard Variable","Pretendard","맑은 고딕",sans-serif;
+      box-shadow:0 6px 20px rgba(0,0,0,.22);cursor:pointer;transition:transform .15s}
+    #cvagent-btn:hover{transform:translateY(-2px)}
+    .cvagent-badge{display:inline-block;min-width:18px;margin-left:6px;padding:0 5px;border-radius:999px;background:#2189ff;
       color:#fff;font:600 11px/18px sans-serif;text-align:center}
     .cvagent-badge:empty{display:none}
     #cvagent-panel{position:fixed;top:0;right:0;width:var(--cvagent-w);max-width:100vw;height:100vh;z-index:2147483001;
-      background:#fff;border-left:1px solid #d9dde3;box-shadow:-6px 0 18px rgba(0,0,0,.12);display:none;flex-direction:column}
+      background:#fff;border-left:1px solid #e5e5e5;box-shadow:-8px 0 24px rgba(0,0,0,.08);display:none;flex-direction:column}
     #cvagent-panel.open{display:flex}
     #cvagent-grip{position:absolute;left:-4px;top:0;width:8px;height:100%;cursor:ew-resize;z-index:2}
-    #cvagent-grip:hover,#cvagent-grip.on{background:rgba(47,111,236,.35)}
-    #cvagent-top{display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid #e3e6eb;
-      font:600 14px "Pretendard","맑은 고딕",sans-serif;color:#1d2330;background:#f6f7f9}
-    #cvagent-top button{border:1px solid #d9dde3;background:#fff;color:#1d2330;border-radius:6px;padding:3px 8px;cursor:pointer;font-size:12px}
-    #cvagent-reload button{color:#1d2330;background:#fff;border:1px solid #d9dde3;border-radius:6px;padding:2px 8px}
-    #cvagent-reload{display:none;margin:0;padding:8px 10px;background:#fff6db;color:#7a5200;font:13px sans-serif;
-      border-bottom:1px solid #f0d58a}
+    #cvagent-grip:hover,#cvagent-grip.on{background:rgba(0,0,0,.18)}
+    #cvagent-top{display:flex;align-items:center;gap:8px;padding:12px 14px;border-bottom:1px solid #ebebeb;
+      font:700 15px "BrandText","Pretendard Variable","Pretendard","맑은 고딕",sans-serif;color:#000;background:#fff}
+    #cvagent-top button{border:1px solid #000;background:#fff;color:#000;border-radius:20px;padding:4px 12px;cursor:pointer;font-family:inherit;font-weight:700;font-size:12px}
+    #cvagent-top button:hover{background:#000;color:#fff}
+    #cvagent-reload button{color:#000;background:#fff;border:1px solid #000;border-radius:20px;padding:3px 12px;font-weight:700}
+    #cvagent-reload{display:none;margin:0;padding:9px 14px;background:#eaf3ff;color:#000;font:13px "Pretendard Variable","Pretendard",sans-serif;
+      border-bottom:1px solid #d3e6ff}
     #cvagent-reload button{margin-left:6px}
     #cvagent-panel iframe{flex:1;border:0;width:100%}
     html.cvagent-drag #cvagent-panel iframe{pointer-events:none}
     html.cvagent-drag{cursor:ew-resize;user-select:none}
     html.cvagent-open body{margin-right:var(--cvagent-w) !important}
     @media (max-width:900px){html.cvagent-open body{margin-right:0 !important}}
-    @media (prefers-color-scheme:dark){#cvagent-panel{background:#1b2029;border-color:#2b3240}
-      #cvagent-top{background:#12151b;color:#e6e9ef;border-color:#2b3240}}`;
+    @media (prefers-color-scheme:dark){#cvagent-panel{background:#1c1c1c;border-color:#2e2e2e}
+      #cvagent-top{background:#1c1c1c;color:#f2f2f2;border-color:#2e2e2e}}`;
   document.head.appendChild(css);
 
   const 단추 = document.createElement('button');
   단추.id = 'cvagent-btn'; 단추.type = 'button';
-  단추.innerHTML = 'AI 도우미<span class="cvagent-badge" title="안 읽은 대화 (예약 결과 등)"></span>';
+  단추.innerHTML = 'AI 어시스턴트<span class="cvagent-badge" title="안 읽은 대화 (예약 결과 등)"></span>';
   const 패널 = document.createElement('div');
   패널.id = 'cvagent-panel';
   패널.innerHTML = '<div id="cvagent-grip" title="끌어서 너비 바꾸기 (두 번 누르면 처음 너비)"></div>'
-    + '<div id="cvagent-top">AI 도우미<span class="cvagent-badge"></span><span style="flex:1"></span>'
+    + '<div id="cvagent-top">AI 어시스턴트<span class="cvagent-badge"></span><span style="flex:1"></span>'
     + '<button type="button" id="cvagent-close" title="닫기">닫기</button></div>'
-    + '<div id="cvagent-reload">AI 가 시스템을 바꿨습니다.<button type="button">화면 새로고침</button></div>';
+    + '<div id="cvagent-reload">AI 어시스턴트가 내용을 변경했습니다.<button type="button">화면 새로고침</button></div>';
   const 틀 = document.createElement('iframe');
-  틀.title = 'AI 도우미 대화';
+  틀.title = 'AI 어시스턴트 대화';
   패널.appendChild(틀);
   document.body.appendChild(단추);
   document.body.appendChild(패널);

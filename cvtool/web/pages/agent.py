@@ -1,7 +1,7 @@
-"""운영 설정 · 사내 코워크(에이전트) 연결 — 관리자만.
+"""시스템 설정 · 사내 코워크(에이전트) 연결 — 관리자만.
 
 - `/admin/settings` : .env 를 고치지 않고 화면에서 켜고 끄는 운영 항목 (AI 분석 방식,
-  메일 연습 모드, 자동 매칭 …). 바꾸면 바로 반영되고 변경 이력에 남는다.
+  메일 테스트 모드, 자동 매칭 …). 바꾸면 바로 반영되고 변경 이력에 남는다.
 - `/admin/agent`    : 에이전트 토큰 발급 · 끄기 · 삭제, MCP 연결 방법, 코워크용 설명서.
 - `/mcp`            : MCP (Streamable HTTP, JSON 응답). 토큰으로만 들어온다.
 - `/api/agent/call` : 같은 도구를 JSON 으로 ({"tool": …, "args": {…}}) — MCP 가 안 될 때.
@@ -25,7 +25,7 @@ from ..state import audit, auth
 MCP_버전들 = ("2025-06-18", "2025-03-26", "2024-11-05")
 
 
-# --- 운영 설정 -------------------------------------------------------------------------
+# --- 시스템 설정 -------------------------------------------------------------------------
 def _보임(이름: str, 값) -> str:
     종류 = next(k for n, _l, k, _d in 운영항목 if n == 이름)
     if 종류 == "bool":
@@ -75,14 +75,14 @@ def _설정표(이름들: tuple[str, ...] | None, 돌아갈곳: str) -> str:
 
 
 def _settings_page(me: User, msg: str = "", err: str = "") -> bytes:
-    return _page("운영 설정", _알림(msg=msg, err=err)
-                 + "<div class='card'><h2>운영 설정</h2>"
+    return _page("시스템 설정", _알림(msg=msg, err=err)
+                 + "<div class='card'><h2>시스템 설정</h2>"
                  "<p class='muted'>.env 를 고치지 않고 여기서 켜고 끕니다. 바꾸면 <b>바로</b> 반영되고 "
                  "변경 이력에 남습니다. 비밀번호 · 토큰 · 서버 주소 같은 값은 여전히 .env 에서만 정합니다.</p>"
                  + _설정표(None, "/admin/settings") + "</div>", me=me)
 
 
-@라우트("GET", '/admin/settings', 권한='운영_설정', 거부말='운영 설정은 관리자만 바꿀 수 있습니다.')
+@라우트("GET", '/admin/settings', 권한='운영_설정', 거부말='시스템 설정은 관리자만 바꿀 수 있습니다.')
 def get_admin_settings(self, me, path):
     q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
     return self._send(_settings_page(me, (q.get("msg") or [""])[0], (q.get("err") or [""])[0]))
@@ -117,7 +117,7 @@ def post_admin_settings(self, me, path):
     return _없는주소(self)
 
 
-# --- 사내 코워크 연결 (토큰 · 설명서) --------------------------------------------------------
+# --- 코워크 연결 (토큰 · 설명서) --------------------------------------------------------
 def _주소(handler) -> str:
     return f"http://{handler.headers.get('Host') or '이-서버-주소:포트'}/mcp"
 
@@ -152,11 +152,11 @@ def _agent_page(handler, me: User, msg: str = "", err: str = "", 새토큰: str 
     도구줄 = "".join(f"<tr><td class='ctl'><code>{html.escape(t.이름)}</code></td><td class='ctl'>{html.escape(t.설명)}</td></tr>"
                    for t in 도구들.values() if t.이름 not in 숨김)
     return _page(
-        "사내 코워크 연결",
+        "코워크 연결",
         _알림(msg=msg, err=err) + 새것
-        + "<div class='card'><h2>사내 코워크 연결</h2>"
+        + "<div class='card'><h2>코워크 연결</h2>"
         "<p class='muted'>사내 코워크(에이전트)가 MCP 로 이 시스템에 붙어 CV 분석 · 과제 매칭 · 조회 · 수정을 합니다. "
-        "AI 분석을 코워크에게 맡기려면 «AI 분석을 누가 하나» 를 <b>사내 코워크</b> 로 두세요 — 그러면 CV 를 "
+        "AI 분석을 코워크에게 맡기려면 «AI 분석 방식» 를 <b>사내 코워크</b> 로 두세요 — 그러면 CV 를 "
         "올려도 시스템은 LLM 을 부르지 않고 «코워크 대기» 로 쌓아 둡니다. 코워크에게 «CV 분석 대기 처리해줘», "
         "«매칭 대기 처리해줘» 라고 시키면 코워크가 가져가 처리합니다.</p>"
         + _설정표(("agent_api", "llm_mode"), "/admin/agent") + "</div>"
@@ -187,19 +187,19 @@ def _agent_page(handler, me: User, msg: str = "", err: str = "", 새토큰: str 
         me=me)
 
 
-@라우트("GET", '/admin/agent', 권한='에이전트_관리', 거부말='사내 코워크 연결은 관리자만 볼 수 있습니다.')
+@라우트("GET", '/admin/agent', 권한='에이전트_관리', 거부말='코워크 연결은 관리자만 볼 수 있습니다.')
 def get_admin_agent(self, me, path):
     q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
     return self._send(_agent_page(self, me, (q.get("msg") or [""])[0], (q.get("err") or [""])[0]))
     return _없는주소(self)
 
 
-# --- AI 도우미 (사용자 PC 의 CV 에이전트와 한 화면으로) ------------------------------------------
+# --- AI 어시스턴트 (사용자 PC 의 CV 에이전트와 한 화면으로) ------------------------------------------
 #: CV 에이전트가 사용자 PC 에서 여는 주소 (desktop/cvagent — 기본 포트 8765)
 에이전트주소 = "http://127.0.0.1:8765"
 
 
-@라우트("GET", '/ai', 권한='지원자_목록', 거부말='AI 도우미는 관리자 · 채용담당자만 씁니다.')
+@라우트("GET", '/ai', 권한='지원자_목록', 거부말='AI 어시스턴트는 관리자 · 채용담당자만 씁니다.')
 def get_ai(self, me, path):
     예시 = ["이 지원자 검토 항목 정리해줘 (지원자 상세 화면에서)",
           "검토 필요한 지원자 정리해서 알려줘",
@@ -208,23 +208,23 @@ def get_ai(self, me, path):
           "Nature Communications 임팩트 팩터 찾아줘"]
     예시글 = "".join(f"<li>{html.escape(x)}</li>" for x in 예시)
     if self.headers.get("X-CVAgent-Proxy") == "1":
-        본문 = ("<div class='card'><h2>AI 도우미</h2>"
-              "<p>오른쪽 <b>AI 도우미</b> 패널에서 말로 시키세요. 어느 화면에서든 오른쪽 아래 "
-              "<b>AI 도우미</b> 단추로 열 수 있고, 지금 보고 있는 화면(예: 지원자 상세)을 알고 일합니다.</p>"
+        본문 = ("<div class='card'><h2>AI 어시스턴트</h2>"
+              "<p>오른쪽 <b>AI 어시스턴트</b> 패널에서 말로 시키세요. 어느 화면에서든 오른쪽 아래 "
+              "<b>AI 어시스턴트</b> 단추로 열 수 있고, 지금 보고 있는 화면(예: 지원자 상세)을 알고 일합니다.</p>"
               "<p class='muted'>시스템을 고치는 작업은 실행 전에 확인을 받고, 웹 검색은 구글에서 하며 "
               "지원자 개인정보는 검색에 넣지 않습니다. 모든 변경은 변경 이력에 남습니다.</p>"
               f"<h3 style='font-size:15px'>이렇게 시켜 보세요</h3><ul>{예시글}</ul></div>")
     else:
-        본문 = ("<div class='card'><h2>AI 도우미</h2>"
-              "<p>AI 도우미는 <b>내 PC 에서 켜는 CV 에이전트</b>와 함께 동작합니다. LLM 은 사내 서버의 것을 쓰고, "
+        본문 = ("<div class='card'><h2>AI 어시스턴트</h2>"
+              "<p>AI 어시스턴트는 <b>내 PC 에서 켜는 CV 에이전트</b>와 함께 동작합니다. LLM 은 사내 서버의 것을 쓰고, "
               "웹 검색은 내 PC 의 브라우저로 합니다.</p>"
               "<ol><li>내 PC 에서 <code>python -m cvagent</code> 로 CV 에이전트를 켭니다 "
               "(처음이면 저장소의 <code>desktop/README.md</code> 대로 설치).</li>"
-              "<li>켜지면 이 시스템이 <b>AI 도우미 패널이 붙은 채로</b> 자동으로 열립니다.</li></ol>"
-              f"<p><a class='btn' href='{에이전트주소}/ai'>내 PC 의 AI 도우미로 열기</a> "
+              "<li>켜지면 이 시스템이 <b>AI 어시스턴트 패널이 붙은 채로</b> 자동으로 열립니다.</li></ol>"
+              f"<p><a class='btn' href='{에이전트주소}/ai'>내 PC 의 AI 어시스턴트로 열기</a> "
               "<span class='muted'>CV 에이전트가 켜져 있어야 열립니다.</span></p>"
               f"<h3 style='font-size:15px'>이렇게 시켜 보세요</h3><ul>{예시글}</ul></div>")
-    return self._send(_page("AI 도우미", 본문, me=me))
+    return self._send(_page("AI 어시스턴트", 본문, me=me))
     return _없는주소(self)
 
 
@@ -283,7 +283,7 @@ def post_admin_agent_token_delete(self, me, path):
 def _토큰사용자(self) -> tuple[User | None, str]:
     """(에이전트 사용자, 거절 이유)."""
     if not settings.agent_api:
-        return None, "관리자가 에이전트 접속을 꺼 두었습니다 (운영 설정 «에이전트 접속 받기»)."
+        return None, "관리자가 에이전트 접속을 꺼 두었습니다 (시스템 설정 «에이전트 연결 허용»)."
     머리 = self.headers.get("Authorization", "")
     토큰 = 머리[7:].strip() if 머리.lower().startswith("bearer ") else ""
     me = auth.user_for_api_token(토큰)

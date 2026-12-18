@@ -390,7 +390,7 @@ def test_upload_has_its_own_tab(web):
 def test_upload_page_has_the_form(web):
     page = web.get("/upload")
     assert "enctype='multipart/form-data'" in page
-    assert "CV 없이 지원자 추가" in page
+    assert "직접 등록" in page
 
 
 def test_dashboard_no_longer_shows_upload_box(web):
@@ -489,7 +489,7 @@ def test_tsv_view_is_gone(web):
 
 def test_system_is_named_for_applicants_not_cv_analysis(web):
     page = web.get("/")
-    assert ">지원자 관리<" in page
+    assert ">AI Recruiter<" in page
     assert "CV 분석" not in page
 
 
@@ -686,10 +686,10 @@ def test_field_worker_sees_only_the_recruit_tab(현업):
 
 
 def test_home_is_not_a_duplicate_of_the_applicant_tab(web):
-    """제목과 '전체 명단' 탭이 같은 곳으로 가서 헷갈렸다. 제목은 이름일 뿐이다."""
+    """시스템 이름(왼쪽 위)과 '지원자' 탭은 둘 다 첫 화면으로 가지만, 탭은 하나뿐이다."""
     머리 = web.get("/").split("<main>", 1)[0]
-    assert "<span class='brand'>지원자 관리</span>" in 머리
-    assert 머리.count("<a href='/'") == 1        # '전체 명단' 탭 하나뿐
+    assert "<a class='brand' href='/'>AI Recruiter</a>" in 머리
+    assert 머리.count("<a href='/'") == 1        # '지원자' 탭 하나뿐
 
 
 def test_the_current_tab_is_marked(web):
@@ -699,7 +699,7 @@ def test_the_current_tab_is_marked(web):
         return [조각.split(">", 1)[1].split("<", 1)[0].strip()
                 for 조각 in 머리.split("<a ")[1:]
                 if 조각.startswith("href=") and 표시 in 조각.split(">", 1)[0]]
-    for 경로, 라벨, 항목 in (("/", "전체 명단", None), ("/recruit", "채용 현황", None),
+    for 경로, 라벨, 항목 in (("/", "지원자", None), ("/recruit", "채용 현황", None),
                           ("/fields", "설정", "표 항목"), ("/history", "설정", "변경 이력")):
         머리 = web.get(경로).split("<main>", 1)[0]
         assert 켜진(머리, "class=on") == [라벨], 경로
@@ -708,9 +708,9 @@ def test_the_current_tab_is_marked(web):
 
 
 def test_a_detail_screen_keeps_its_tab_lit(web, cid):
-    """지원자 상세는 탭이 아니지만 전체 명단에서 들어간 화면이다."""
+    """지원자 상세는 탭이 아니지만 지원자 목록에서 들어간 화면이다."""
     머리 = web.get("/candidate?id=" + urllib.parse.quote(cid)).split("<main>", 1)[0]
-    assert "<a href='/' class=on>전체 명단</a>" in 머리
+    assert "<a href='/' class=on>지원자</a>" in 머리
 
 
 def test_field_worker_lands_on_recruit(현업):

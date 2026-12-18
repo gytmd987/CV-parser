@@ -23,7 +23,7 @@ WEB_PASSWORD = os.environ.get("CVTOOL_WEB_PASSWORD", "")
 HOST = os.environ.get("CVTOOL_WEB_HOST", "0.0.0.0")
 PORT = int(os.environ.get("CVTOOL_WEB_PORT", "8600"))
 
-# 관리자가 화면(운영 설정)에서 바꾼 값을 읽는다. .env 값 위에 덮어쓴다.
+# 관리자가 화면(시스템 설정)에서 바꾼 값을 읽는다. .env 값 위에 덮어쓴다.
 from ..config import settings as _settings  # noqa: E402
 
 _settings.파일쓰기(DATA_DIR / "운영설정.json")
@@ -74,5 +74,5 @@ def bootstrap_admin() -> str | None:
     auth.create_user(아이디, "관리자", pw, "관리자", 생성자="(최초 설정)")
     audit.record(아이디, "계정", 아이디, 비고="최초 관리자 계정 생성")
     return 아이디
-#: AI 도우미 · 코워크가 함께 쓰는 스킬 · 팀 메모 · 대화 · 예약
+#: AI 어시스턴트 · 코워크가 함께 쓰는 스킬 · 팀 메모 · 대화 · 예약
 assistant = AssistantStore(DATA_DIR / "assistant.db")

@@ -30,10 +30,10 @@ def 판(web_client):
     return web_client
 
 
-# --- 오늘 할 일 ------------------------------------------------------------------
-def test_오늘_할_일에_네_가지가_모인다(판):
+# --- 내 업무 ------------------------------------------------------------------
+def test_내_업무에_네_가지가_모인다(판):
     쪽 = 판.get("/todo")
-    assert "오늘 할 일" in 쪽
+    assert "내 업무" in 쪽
     검토 = 쪽[쪽.index("id='review'"):쪽.index("id='mail'")]
     assert "검토씨" in 검토 and "박사 학교" in 검토
     메일 = 쪽[쪽.index("id='mail'"):쪽.index("id='stuck'")]
@@ -53,9 +53,12 @@ def test_확인하면_검토에서_빠진다(판):
         m.store.unmark_reviewed("T0", "박사 학교를 확신하지 못함")
 
 
-def test_탭_맨_앞에_있다(판):
+def test_머리_오른쪽에_따로_있고_건수가_붙는다(판):
+    """«내 업무» 는 탭 줄이 아니라 오른쪽에 따로 있고, 남은 건수를 보여 준다."""
     머리 = 판.get("/").split("<header>")[1].split("</header>")[0]
-    assert 머리.index("/todo") < 머리.index("전체 명단")
+    탭줄 = 머리.split("<span class='sp'></span>", 1)[0]
+    assert "/todo" not in 탭줄
+    assert "class='todo" in 머리 and "class='cnt'" in 머리
 
 
 # --- 과제로 사람 찾기 --------------------------------------------------------------

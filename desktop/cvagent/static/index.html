@@ -3,32 +3,39 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AI 도우미</title>
+<title>AI 어시스턴트</title>
 <style>
-:root{--bg:#f6f7f9;--card:#fff;--fg:#1d2330;--muted:#6b7280;--line:#e3e6eb;--accent:#2f6fec;--accent-soft:#e8f0fe;
-  --ok:#1a7f4b;--ok-soft:#e7f6ee;--warn:#9a6700;--warn-soft:#fff6db;--bad:#b42318;--bad-soft:#fdecea;--user:#2f6fec;--user-fg:#fff}
-@media (prefers-color-scheme:dark){:root{--bg:#12151b;--card:#1b2029;--fg:#e6e9ef;--muted:#9aa3b2;--line:#2b3240;--accent:#6b9bff;
-  --accent-soft:#1f2b44;--ok:#4cc38a;--ok-soft:#173327;--warn:#e3b341;--warn-soft:#3a2f12;--bad:#ff7b72;--bad-soft:#3d1a18;--user:#3a6fd8;--user-fg:#fff}}
+@font-face{font-family:'Pretendard Variable';src:url('/static/fonts/pretendard.woff2') format('woff2-variations');font-weight:45 920;font-display:swap}
+@font-face{font-family:'BrandText';src:url('/static/fonts/brand-text') format('woff2');font-weight:100 600;font-display:swap}
+@font-face{font-family:'BrandText';src:url('/static/fonts/brand-text-bold') format('woff2');font-weight:650 900;font-display:swap}
+:root{--bg:#f7f7f7;--card:#fff;--fg:#000;--muted:#707070;--line:#e5e5e5;--accent:#2189ff;--accent-soft:#eaf3ff;--ink:#000;
+  --ok:#0a7d3c;--ok-soft:#e8f6ee;--warn:#8a5a00;--warn-soft:#fff5dc;--bad:#e2231a;--bad-soft:#fdeceb;--user:#000;--user-fg:#fff;
+  --font:"BrandText","Pretendard Variable","Pretendard","맑은 고딕","Malgun Gothic",system-ui,sans-serif}
+@media (prefers-color-scheme:dark){:root{--bg:#111;--card:#1c1c1c;--fg:#f2f2f2;--muted:#a0a0a0;--line:#2e2e2e;--accent:#5aa8ff;--ink:#fff;
+  --accent-soft:#16263a;--ok:#4cc38a;--ok-soft:#173327;--warn:#e3b341;--warn-soft:#3a2f12;--bad:#ff7b72;--bad-soft:#3d1a18;--user:#fff;--user-fg:#000}}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 "Pretendard","맑은 고딕","Malgun Gothic",system-ui,sans-serif;
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.6 var(--font);letter-spacing:-.01em;
   display:flex;flex-direction:column;height:100vh}
 header{display:flex;flex-direction:column;align-items:stretch;gap:6px;padding:10px 18px;background:var(--card);border-bottom:1px solid var(--line);flex-wrap:wrap}
-header h1{font-size:17px;margin:0 8px 0 0}
-.pill{font-size:12px;padding:3px 10px;border-radius:999px;background:var(--accent-soft);color:var(--accent)}
+header h1{font-size:18px;font-weight:700;margin:0 8px 0 0}
+.pill{font-size:12px;font-weight:700;padding:3px 10px;border-radius:999px;background:var(--accent-soft);color:var(--accent)}
 .pill.busy{background:var(--warn-soft);color:var(--warn)}
 .sp{flex:1}
 label.tg{font-size:13px;color:var(--muted);display:flex;align-items:center;gap:5px;cursor:pointer}
-button{font:inherit;font-size:13px;border:1px solid var(--line);background:var(--card);color:var(--fg);border-radius:8px;padding:6px 12px;cursor:pointer}
-button.pri{background:var(--accent);border-color:var(--accent);color:#fff}
-button.danger{color:var(--bad)}
+button{font:inherit;font-size:13px;font-weight:700;border:1px solid var(--ink);background:var(--card);color:var(--fg);border-radius:20px;padding:6px 14px;cursor:pointer;transition:background .15s,color .15s}
+button:hover:not(:disabled){background:var(--ink);color:var(--card)}
+button.pri{background:var(--ink);border-color:var(--ink);color:var(--card);padding:8px 20px}
+button.pri:hover:not(:disabled){opacity:.8}
+button.danger{color:var(--bad);border-color:var(--bad)}
+button.danger:hover:not(:disabled){background:var(--bad);color:#fff}
 button:disabled{opacity:.5;cursor:default}
 main{flex:1;overflow-y:auto;padding:18px}
 .wrap{max-width:900px;margin:0 auto;display:flex;flex-direction:column;gap:10px}
-.msg{padding:10px 14px;border-radius:12px;max-width:85%;white-space:pre-wrap;word-break:break-word}
-.user{align-self:flex-end;background:var(--user);color:var(--user-fg)}
-.assistant{align-self:flex-start;background:var(--card);border:1px solid var(--line)}
+.msg{padding:11px 16px;border-radius:18px;max-width:85%;white-space:pre-wrap;word-break:break-word}
+.user{align-self:flex-end;background:var(--user);color:var(--user-fg);border-bottom-right-radius:6px}
+.assistant{align-self:flex-start;background:var(--card);border:1px solid var(--line);border-bottom-left-radius:6px}
 .note{align-self:flex-start;color:var(--muted);font-size:14px;padding:2px 4px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-size:13.5px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 14px;font-size:13.5px}
 .tool{display:flex;gap:8px;align-items:baseline;color:var(--muted)}
 .tool b{color:var(--fg);font-family:ui-monospace,Consolas,monospace;font-size:13px}
 details summary{cursor:pointer;color:var(--muted)}
@@ -44,11 +51,14 @@ pre{white-space:pre-wrap;word-break:break-word;margin:6px 0 0;font:12.5px/1.45 u
 .status{color:var(--muted);font-size:13px;align-self:flex-start}
 footer{background:var(--card);border-top:1px solid var(--line);padding:12px 18px}
 footer .wrap{flex-direction:row;gap:8px}
-textarea{flex:1;font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--fg);resize:none;height:64px}
+textarea{flex:1;font:inherit;padding:11px 16px;border:1px solid var(--line);border-radius:20px;background:var(--bg);color:var(--fg);resize:none;height:64px}
 .hint{font-size:12px;color:var(--muted);max-width:900px;margin:6px auto 0}
 .empty{color:var(--muted);text-align:center;margin-top:12vh}
 .empty b{color:var(--fg)}
-.ex{display:inline-block;margin:4px;padding:6px 10px;border:1px solid var(--line);border-radius:999px;cursor:pointer;background:var(--card);font-size:13px}
+.empty .eh{font-size:22px;font-weight:700;color:var(--fg);margin-bottom:6px}
+.ex{display:inline-block;margin:4px;padding:7px 14px;border:1px solid var(--line);border-radius:999px;cursor:pointer;background:var(--card);font-size:13px}
+.ex:hover{border-color:var(--ink)}
+textarea:focus{outline:none;border-color:var(--ink)}
 #zoom{position:fixed;inset:0;background:rgba(0,0,0,.7);display:none;align-items:center;justify-content:center;z-index:9}
 #zoom img{max-width:95vw;max-height:95vh;border-radius:8px}
 body.embed header{padding:6px 10px;gap:6px}
@@ -71,14 +81,14 @@ body.embed .page img{width:100%}
 #drawer .dh{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line);background:var(--card)}
 #drawer .dh b{flex:1}
 #drawer .db{flex:1;overflow-y:auto;padding:12px 14px;display:flex;flex-direction:column;gap:8px}
-.ci{display:flex;align-items:center;gap:8px;padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);cursor:pointer}
-.ci.cur{border-color:var(--accent)}
+.ci{display:flex;align-items:center;gap:8px;padding:10px 14px;border:1px solid var(--line);border-radius:14px;background:var(--card);cursor:pointer}
+.ci.cur{border-color:var(--ink)}
 .ci .t{flex:1;min-width:0}
 .ci .t b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
 .ci .t small{color:var(--muted)}
 .ci .dot{width:8px;height:8px;border-radius:50%;background:#d92d20;flex:none}
 .ci button{padding:2px 8px}
-.sf{display:flex;flex-direction:column;gap:8px;border:1px solid var(--line);border-radius:10px;padding:12px;background:var(--card)}
+.sf{display:flex;flex-direction:column;gap:8px;border:1px solid var(--line);border-radius:14px;padding:12px;background:var(--card)}
 .sf input[type=text],.sf textarea,.sf select,.sf input[type=time],.sf input[type=number]{font:inherit;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg)}
 .sf textarea{height:80px;resize:vertical}
 .sf .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
@@ -90,7 +100,7 @@ body.embed .page img{width:100%}
 <body>
 <header>
   <div class="hrow">
-    <h1>AI 도우미</h1>
+    <h1>AI 어시스턴트</h1>
     <button id="convb" title="지난 대화">대화<span class="badge" id="unread"></span></button>
     <span id="ctitle"></span>
     <button id="newc">새 대화</button>
@@ -110,7 +120,7 @@ body.embed .page img{width:100%}
 <footer>
   <label class="ctx" id="ctx"><input type="checkbox" id="usectx" checked> 지금 화면 기준: <b id="ctxt"></b></label>
   <div class="wrap">
-    <textarea id="inp" placeholder="무엇을 할까요? (Enter 보내기 · Shift+Enter 줄바꿈)"></textarea>
+    <textarea id="inp" placeholder="메시지를 입력하세요 (Enter 보내기 · Shift+Enter 줄바꿈)"></textarea>
     <button id="send" class="pri">보내기</button>
   </div>
   <div class="hint">시스템을 고치는 작업은 실행 전에 확인을 받습니다. 웹 검색에는 지원자 개인정보를 넣지 않습니다.</div>
@@ -144,7 +154,7 @@ async function api(path, body){
 function add(html, cls){ const d=document.createElement('div'); d.className=cls; d.innerHTML=html; log.appendChild(d);
   document.querySelector('main').scrollTop = 1e9; return d; }
 function empty(){
-  log.innerHTML = '<div class="empty"><p><b>AI 도우미</b> — 시스템 일을 대신 하고, 필요하면 구글에서 찾아 봅니다. 지금 보고 있는 화면을 알고 일합니다.</p>'
+  log.innerHTML = '<div class="empty"><p class="eh">무엇을 도와드릴까요?</p><p>지원자 정리, 대시보드 구성, 웹 검색까지 대신 처리합니다.<br>지금 보고 있는 화면을 기준으로 작업합니다.</p>'
    + ['이 지원자 검토 항목 정리해줘','검토 필요한 지원자 정리해서 알려줘',
       '지원자들이 낸 학회·저널 중 우수 리스트에 없는 곳 찾아서 등급 제안해줘',
       '부서별 채용 중 · 최종 합격 인원 대시보드 만들어줘','Nature Communications 임팩트 팩터 찾아줘']

@@ -150,10 +150,10 @@ def _mail_page(me: User, error: str = "", msg: str = "") -> bytes:
     빠진것 = mailapi.missing_settings()
     if settings.mail_dry_run:
         설정경고 = (
-            "<div class='warn'><b>연습 모드입니다.</b> "
-            "발송을 눌러도 실제로 나가지 않고 기록만 남습니다. "
-            "설정을 확인한 뒤 관리자가 <a href='/admin/settings'>운영 설정</a>에서 "
-            "«메일 연습 모드» 를 끄면 실제로 나갑니다.</div>"
+            "<div class='warn'><b>테스트 모드</b> — "
+            "발송해도 메일이 실제로 나가지 않고 기록만 남습니다. "
+            "실제 발송은 관리자가 <a href='/admin/settings'>시스템 설정</a>에서 "
+            "'메일 테스트 모드'를 끄면 시작됩니다.</div>"
         )
     elif 빠진것:
         설정경고 = (
@@ -188,8 +188,9 @@ def _mail_page(me: User, error: str = "", msg: str = "") -> bytes:
     오류 = _알림(err=error)
     return _page(
         "메일",
-        알림 + 설정경고
-        + "<div class='card'><h2>템플릿 만들기</h2>" + 오류
+        알림 + "<h1 class='pt'>메일 <span class='sub'>템플릿을 만들고, 지원자 목록이나 채용 현황에서 "
+        "받는 사람을 골라 발송합니다.</span></h1>" + 설정경고
+        + "<div class='card'><h2>새 템플릿</h2>" + 오류
         + "<form method='post' action='/mail/template/add'>"
         "<p><input type='text' name='name' placeholder='템플릿 이름 (예: 서류합격 안내)'"
         " required style='width:320px'></p>"
@@ -208,7 +209,7 @@ def _mail_page(me: User, error: str = "", msg: str = "") -> bytes:
         f"<div class='card'><h2>템플릿 {len(templates)}개</h2><div class='scroll'>"
         "<table data-name='메일 템플릿'><tr><th>이름</th><th>구분</th><th>제목</th>"
         "<th>참조</th><th>첨부</th><th>수정</th><th></th></tr>" + rows + "</table></div>"
-        "<p><a class='btn sec' href='/mail/log'>발송 이력</a></p></div>",
+        "<p><a class='btn sec' href='/mail/log'>발송 내역</a></p></div>",
         me=me,
     )
 
@@ -596,7 +597,7 @@ def _mail_compose_page(ids: list[str], tid: int, me: User, 뒤로: str = "/",
 
     예전에는 `메일` 탭에서 템플릿을 열면 **지원자 전원**이 나왔다. 서류 합격
     안내를 보내려는데 누가 서류 합격인지 그 화면에서는 알 수가 없었다.
-    이제 반대다 — 전체 명단·채용 현황에서 **거른 뒤 고른 사람**을 데리고 온다.
+    이제 반대다 — 지원자 목록·채용 현황에서 **거른 뒤 고른 사람**을 데리고 온다.
 
     그리고 예전에는 "몇 명에게 나갑니다 → 인원수를 쳐 넣으세요" 한 번으로 끝나서
     **한 통 한 통 무엇이 나가는지 보고 고칠 수가 없었다.** 이제 줄마다 작성창을
@@ -687,7 +688,7 @@ def _mail_compose_page(ids: list[str], tid: int, me: User, 뒤로: str = "/",
     딸림칸 = f"<p class='muted'>{' · '.join(딸림)}</p>" if 딸림 else ""
 
     연습 = (
-        "<div class='warn'><b>연습 모드</b> — 실제로 나가지 않고 "
+        "<div class='warn'><b>테스트 모드</b> — 실제로 나가지 않고 "
         "기록만 남습니다. 기록이 남으면 '이미 보냄' 으로 처리되니 주의하세요.</div>"
         if settings.mail_dry_run else ""
     )
@@ -817,7 +818,7 @@ def _mail_draft_page(tid: int, cid: str, me: User, error: str = "",
     if 막힘:
         경고.append(f"<div class='warn'><b>보낼 수 없습니다.</b> {html.escape(막힘)}</div>")
     if settings.mail_dry_run:
-        경고.append("<div class='warn'><b>연습 모드</b> — 실제로 "
+        경고.append("<div class='warn'><b>테스트 모드</b> — 실제로 "
                   "나가지 않고 기록만 남습니다.</div>")
     if tpl.탈락메일:
         경고.append("<div class='warn'><b>탈락 메일입니다.</b> 보내고 나면 이 지원자에게는 "
@@ -971,7 +972,7 @@ def _mail_test_page(tid: int, me: User, error: str = "", msg: str = "",
 
     예전에는 여기서 지원자 전원을 늘어놓고 골라 보냈다. 서류 합격 안내를
     보내려는데 이 화면에서는 누가 서류 합격인지 알 수가 없었다. 실제 발송은
-    **전체 명단·채용 현황**에서 거른 뒤 고른 사람에게 하도록 옮겼다.
+    **지원자 목록·채용 현황**에서 거른 뒤 고른 사람에게 하도록 옮겼다.
     """
     tpl = mailing.template(tid)
     if tpl is None:
@@ -1001,7 +1002,7 @@ def _mail_test_page(tid: int, me: User, error: str = "", msg: str = "",
     알림 = _알림(msg=msg)
     오류 = _알림(err=error)
     연습 = (
-        "<div class='warn'><b>연습 모드</b> — 실제로 나가지 "
+        "<div class='warn'><b>테스트 모드</b> — 실제로 나가지 "
         "않습니다.</div>" if settings.mail_dry_run else ""
     )
     탈락표시 = (
@@ -1018,7 +1019,7 @@ def _mail_test_page(tid: int, me: User, error: str = "", msg: str = "",
         "<button type='submit'>이 주소로 한 통 보내보기</button></form>"
         "<p class='muted'>지원자에게는 가지 않고 <b>발송 기록도 남지 않습니다.</b> "
         "설정이 맞는지 먼저 이걸로 확인하세요. "
-        + ("지금은 연습 모드라 실제로 나가지 않고 요청 내용만 보여줍니다."
+        + ("지금은 테스트 모드라 실제로 나가지 않고 요청 내용만 보여줍니다."
            if settings.mail_dry_run else
            "<b>지금은 실제로 나갑니다.</b>")
         + f" <a href='/mail/test?id={tpl.id}&peek=1'>보낼 요청 내용 보기</a></p></div>"
@@ -1041,7 +1042,7 @@ def _mail_test_page(tid: int, me: User, error: str = "", msg: str = "",
         + ("<p class='flag'>값이 빈 자리표시자: "
            + html.escape(", ".join(빈칸)) + "</p>" if 빈칸 else "")
         + "<div class='warn'><b>여기서는 실제 지원자에게 못 보냅니다.</b> "
-        "보낼 사람은 <a href='/'>전체 명단</a> 이나 "
+        "보낼 사람은 <a href='/'>지원자 목록</a> 이나 "
         "<a href='/recruit'>채용 현황</a> 에서 고릅니다 — 거기서는 "
         "<b>누가 서류 합격인지 보면서</b> 고를 수 있습니다. "
         "표에서 체크한 뒤 <b>선택한 사람에게 메일</b> 을 누르세요.</div>"
@@ -1229,7 +1230,7 @@ def get_mail_draft(self, me, path):
 
 @라우트("GET", '/mail/test', 권한='메일_템플릿')
 def get_mail_test(self, me, path):
-    # 메일 탭에서는 **시험 발송까지만** 한다. 실제 발송은 전체 명단·
+    # 메일 탭에서는 **시험 발송까지만** 한다. 실제 발송은 지원자 목록·
     # 채용 현황에서 대상을 고른 뒤에 한다.
     params = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
     try:
@@ -1425,12 +1426,12 @@ def post_mail_test(self, me, path):
     # 시험 발송은 **지원자 발송 기록에 남기지 않는다.**
     # 남기면 그 지원자에게 진짜로 못 보내게 된다.
     audit.record(me.아이디, "메일", tpl.이름,
-                 비고=f"시험 발송 {'성공' if 결과.보냄 else '(연습 모드)'} → {주소}")
+                 비고=f"시험 발송 {'성공' if 결과.보냄 else '(테스트 모드)'} → {주소}")
     if 결과.보냄:
         알림 = (f"{주소} 로 보냈습니다. API 응답 HTTP {결과.상태코드}: "
               f"{결과.응답[:200] or '(본문 없음)'}")
     else:
-        알림 = ("연습 모드라 보내지 않았습니다. "
+        알림 = ("테스트 모드라 보내지 않았습니다. "
               "아래 '보낼 요청 내용' 에서 형식을 확인하세요.")
     return self._redirect(뒤로 + "&msg=" + urllib.parse.quote(알림)
                           + "&peek=1")
@@ -1527,7 +1528,7 @@ def post_mail_attachment_delete(self, me, path):
 
 @라우트("POST", '/mail/compose', 권한='메일_발송', 거부말='메일 발송 권한이 없습니다.')
 def post_mail_compose(self, me, path):
-    # 전체 명단·채용 현황에서 고른 사람을 데리고 오는 입구.
+    # 지원자 목록·채용 현황에서 고른 사람을 데리고 오는 입구.
     data = urllib.parse.parse_qs(
         self._read_body().decode("utf-8", "replace"), keep_blank_values=True
     )
@@ -1602,7 +1603,7 @@ def post_mail_send_one(self, me, path):
                    보낸이=me.아이디, 참조=", ".join(참조), 첨부=첨부이름)
     audit.record(me.아이디, "메일", cid, 항목=tpl.이름,
                  비고=f"{tpl.받는대상} 발송 → {넣은값['to']} ({상태})")
-    글 = "보냈습니다" if 결과.보냄 else "연습 모드라 나가지 않았습니다"
+    글 = "보냈습니다" if 결과.보냄 else "테스트 모드라 나가지 않았습니다"
     return self._send(_mail_sent_window(cid, 이름, 글))
     return _없는주소(self)
 

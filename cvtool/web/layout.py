@@ -32,121 +32,133 @@ def _정적JS(이름: str) -> str:
 # HTML
 # ---------------------------------------------------------------------------
 _CSS = """
-/* 색·간격·모서리를 토큰으로 모은다. 예전에는 값이 파일 곳곳에 흩어져 있어서
-   한 군데만 고치면 나머지가 어긋났다. */
+/* 색·간격·모서리를 토큰으로 모은다. 흑백 바탕에 단추는 검정 알약, 강조는 파랑 하나만 쓴다
+   (대형 제조사 사이트들이 쓰는 차분한 모양). 값이 파일 곳곳에 흩어지면 한 군데만 고쳐도 어긋난다. */
 :root{
- --bg:#f5f6f8;--card:#fff;--line:#e4e7ec;--line2:#eef0f3;--grid:#dde1e7;
- --txt:#16191d;--txt2:#42474e;--muted:#6b7280;
- --accent:#2f6fed;--accent-w:#eaf1fe;--accent-d:#1d4fc4;
- --r:10px;--r-s:7px;
- --sh:0 1px 2px rgba(16,24,40,.04),0 1px 3px rgba(16,24,40,.06);
- --sh-l:0 4px 6px -2px rgba(16,24,40,.04),0 12px 16px -4px rgba(16,24,40,.08);
+ --bg:#f7f7f7;--card:#fff;--line:#ddd;--line2:#ebebeb;--grid:#e5e5e5;
+ --txt:#000;--txt2:#212425;--muted:#707070;
+ --ink:#000;--ink-h:#555;
+ --accent:#2189ff;--accent-w:#eaf3ff;--accent-d:#1a6fd8;--brand:#1428a0;
+ --r:20px;--r-s:12px;--r-i:10px;
+ --sh:none;
+ --sh-l:0 8px 28px rgba(0,0,0,.12);
+ --hh:64px;
+ --font:"BrandText","Pretendard Variable",Pretendard,-apple-system,BlinkMacSystemFont,
+  "Apple SD Gothic Neo","Segoe UI","Noto Sans KR","Malgun Gothic","맑은 고딕",sans-serif;
+ --font-d:"BrandDisplay","BrandText","Pretendard Variable",Pretendard,-apple-system,
+  BlinkMacSystemFont,"Apple SD Gothic Neo","Segoe UI","Noto Sans KR","Malgun Gothic",sans-serif;
 }
 *{box-sizing:border-box}
-/* 맑은 고딕은 화면에서 낡아 보인다. 요즘 OS 에 깔린 글꼴을 먼저 쓰고,
-   없으면 순서대로 내려간다 (폐쇄망이라 웹폰트는 못 받는다). */
-body{margin:0;background:var(--bg);color:var(--txt);
- font:14px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI Variable Text","Segoe UI",
- Roboto,"Pretendard","Apple SD Gothic Neo","Noto Sans KR","맑은 고딕",sans-serif;
- -webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
-header{background:var(--card);color:var(--txt);padding:0 20px;display:flex;gap:2px;flex-wrap:wrap;
- align-items:stretch;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:50}
-header a{color:var(--muted);text-decoration:none;font-weight:550;font-size:13.5px;
- display:flex;align-items:center;padding:13px 12px;border-bottom:2px solid transparent;
- white-space:nowrap}
-header .brand{color:var(--txt);font-weight:750;font-size:15px;letter-spacing:-.01em;white-space:nowrap;
- margin-right:10px;padding-right:16px;border-right:1px solid var(--line);
- border-bottom:0;align-self:center;padding-top:0;padding-bottom:0}
-header a:hover{color:var(--txt);text-decoration:none}
-/* 지금 보고 있는 탭. 색만으로 알려주지 않고 굵기와 아래 밑줄이 함께 바뀐다. */
-header a.on{color:var(--accent);font-weight:700;border-bottom-color:var(--accent)}
+/* 글꼴은 서버가 내준다 (폐쇄망이라 밖에서 못 받는다) — pages/assets.py */
+body{margin:0;background:var(--bg);color:var(--txt);font:14px/1.6 var(--font);
+ letter-spacing:-.01em;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+button,input,select,textarea{font-family:var(--font)}
+header{background:var(--card);color:var(--txt);padding:0 32px;display:flex;gap:4px;flex-wrap:wrap;
+ align-items:stretch;min-height:var(--hh);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:50}
+header a{color:var(--txt);text-decoration:none;font-weight:700;font-size:16px;
+ display:flex;align-items:center;padding:0 14px;border-bottom:2px solid transparent;
+ border-top:2px solid transparent;white-space:nowrap}
+header .brand{display:flex;align-items:center;gap:9px;color:var(--txt);font:700 22px/1 var(--font-d);
+ letter-spacing:-.01em;white-space:nowrap;margin-right:22px;padding:0;border:0}
+header .brand i{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;
+ border-radius:9px;background:var(--ink);color:#fff;font:800 13px/1 var(--font-d);font-style:normal;
+ letter-spacing:0}
+header .brand:hover{text-decoration:none}
+header a:hover{text-decoration:none;border-bottom-color:#c8c8c8}
+/* 지금 보고 있는 탭 — 검정 밑줄 (색만으로 알리지 않는다) */
+header a.on{border-bottom-color:var(--ink)}
 /* 갈 곳이 둘인 탭. 마우스를 올리거나 키보드로 들어오면 아래로 펴진다.
    :hover 만 걸면 키보드로는 영영 못 여니 :focus-within 을 같이 건다. */
 header .tab{position:relative;display:flex}
-header .tab .sub{display:none;position:absolute;top:100%;left:0;min-width:172px;
- background:var(--card);border:1px solid var(--line);border-radius:0 0 var(--r) var(--r);
- border-top:0;box-shadow:var(--sh-l);padding:4px 0;flex-direction:column;z-index:60}
+header .tab .sub{display:none;position:absolute;top:100%;left:0;min-width:190px;
+ background:var(--card);border:1px solid var(--line);border-radius:14px;
+ box-shadow:var(--sh-l);padding:8px;flex-direction:column;z-index:60;margin-top:-1px}
 header .tab:hover .sub,header .tab:focus-within .sub{display:flex}
-header .tab .sub a{padding:9px 14px;border-bottom:0;font-weight:500}
-header .tab .sub a:hover{background:var(--bg);color:var(--accent);text-decoration:none}
+header .tab .sub a{padding:10px 12px;border:0;font-weight:600;font-size:14px;border-radius:8px}
+header .tab .sub a:hover{background:var(--bg);text-decoration:none}
 header .sp{flex:1}
-/* 오른쪽 «+ 지원자 추가» — 이 앱의 첫 일이라 하나만 파랗게 */
-header a.hbtn{align-self:center;background:var(--accent);color:#fff;border-radius:var(--r-s);
- padding:6px 12px;margin:0 6px 0 4px;border-bottom:0;font-weight:650}
-header a.hbtn:hover{background:var(--accent-d);color:#fff;text-decoration:none}
+/* 오른쪽 «지원자 등록» — 이 앱의 첫 일이라 하나만 검정 알약 */
+header a.hbtn{align-self:center;background:var(--ink);color:#fff;border-radius:20px;
+ padding:0 24px;height:40px;margin:0 6px 0 4px;border:0;font-weight:700;font-size:14px}
+header a.hbtn:hover{background:var(--ink-h);color:#fff;text-decoration:none}
+/* 내 업무 — 처리할 것이 있으면 숫자 */
+header a.todo{font-weight:700;font-size:14px;gap:6px;padding:0 12px}
+header a.todo .cnt{min-width:20px;height:20px;border-radius:99px;background:var(--accent);color:#fff;
+ font-size:11.5px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;padding:0 6px;
+ letter-spacing:0}
 /* 설정 — 가끔 쓰는 화면을 모은다. 오른쪽 끝이라 아래로 펼 때 오른쪽에 맞춘다 */
 header .tab .sub.right{left:auto;right:0}
-header .tab .sub a.cur{color:var(--accent);font-weight:700}
-header .caret{font-style:normal;font-size:10px;margin-left:3px;color:#9aa1ab}
+header .tab .sub a.cur{background:var(--bg)}
+header .gear>a{font-size:14px}
+header .caret{font-style:normal;font-size:10px;margin-left:5px;color:#8f8f8f}
 /* 사용법 — 작은 동그라미 물음표 */
-header a.helpbtn{align-self:center;width:26px;height:26px;padding:0;margin:0 6px;
- justify-content:center;border:1.5px solid #cbd1d9;border-radius:50%;font-weight:750;
- font-size:13.5px;color:var(--muted);border-bottom:1.5px solid #cbd1d9}
-header a.helpbtn:hover{border-color:var(--accent);color:var(--accent);text-decoration:none}
-/* 오른쪽 끝의 '누구로 들어와 있나'. 두 글자가 아래위로 어긋나 보이지 않게
-   같은 줄에 세우고, 역할은 작은 딱지로 붙인다. */
-header .who{display:flex;align-items:center;gap:6px;color:var(--muted);white-space:nowrap;
- font-size:12.5px;padding:0 4px}
-header .who b{font-weight:650;font-size:11px;color:var(--txt2);background:var(--bg);
- border:1px solid var(--line);border-radius:99px;padding:1px 8px}
-header a[href='/logout']{font-weight:500}
-/* 링크. 브라우저 기본 파랑 밑줄은 화면을 낡아 보이게 한다. */
-a{color:var(--accent);text-decoration:none}
+header a.helpbtn{align-self:center;width:30px;height:30px;padding:0;margin:0 6px;
+ justify-content:center;border:1.5px solid #d0d0d0;border-radius:50%;font-weight:800;
+ font-size:14px;color:var(--txt2)}
+header a.helpbtn:hover{border-color:var(--ink);color:var(--ink)}
+header .who{display:flex;align-items:center;gap:7px;color:var(--txt2);white-space:nowrap;
+ font-size:13.5px;font-weight:600;padding:0 6px 0 10px}
+header .who b{font-weight:700;font-size:11px;color:var(--txt2);background:var(--bg);
+ border-radius:99px;padding:2px 9px}
+header a[href='/logout']{font-weight:500;font-size:13.5px;color:var(--muted)}
+/* 링크 */
+a{color:var(--accent-d);text-decoration:none}
 a:hover{text-decoration:underline}
 .card h2 a{color:inherit}
-main{padding:22px 24px 40px;max-width:var(--mainw,none);margin:0 auto}
-.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);
- padding:18px 20px;margin-bottom:16px;box-shadow:var(--sh)}
-h2{margin:0 0 12px;font-size:16px;font-weight:700;letter-spacing:-.015em}
+main{padding:32px 36px 56px;max-width:var(--mainw,1680px);margin:0 auto}
+main:has(>.login){padding:0;max-width:none}
+.card{background:var(--card);border:1px solid var(--line2);border-radius:var(--r);
+ padding:26px 30px;margin-bottom:20px;box-shadow:var(--sh)}
+h2{margin:0 0 14px;font:700 19px/1.4 var(--font-d);letter-spacing:-.015em}
 /* 화면 맨 위 제목 — 지금 어디에 있는지 가장 먼저 보이는 글 */
-h1.pt{margin:2px 0 14px;font-size:21px;font-weight:750;letter-spacing:-.02em;
- display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-h1.pt .sub{font-size:13px;font-weight:500;color:var(--muted)}
+h1.pt{margin:4px 0 22px;font:700 30px/1.3 var(--font-d);letter-spacing:-.02em;
+ display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+h1.pt .sub{font:500 14px/1.4 var(--font);color:var(--muted);letter-spacing:-.01em}
+.card h1.pt{margin-top:0}
 /* ⓘ — 긴 설명은 여기 숨겨 두고 마우스를 올리면 보인다 */
-.tip{display:inline-flex;align-items:center;justify-content:center;width:17px;height:17px;
- border-radius:50%;border:1px solid #cdd3db;color:#8a929c;font-size:11px;font-weight:700;
+.tip{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;
+ border-radius:50%;border:1px solid #c8c8c8;color:#8a8a8a;font-size:11px;font-weight:700;
  cursor:help;position:relative;vertical-align:middle;font-style:normal;line-height:1;
- background:var(--card)}
-.tip:hover{border-color:var(--accent);color:var(--accent)}
-.tip::after{content:attr(data-tip);display:none;position:absolute;top:22px;left:-8px;
- width:max-content;max-width:380px;white-space:pre-line;background:#1f2937;color:#fff;
- font-size:12.5px;font-weight:400;line-height:1.55;padding:9px 11px;border-radius:8px;
+ background:var(--card);font-family:var(--font)}
+.tip:hover{border-color:var(--ink);color:var(--ink)}
+.tip::after{content:attr(data-tip);display:none;position:absolute;top:24px;left:-8px;
+ width:max-content;max-width:380px;white-space:pre-line;background:#1c1c1c;color:#fff;
+ font-size:12.5px;font-weight:400;line-height:1.55;padding:10px 12px;border-radius:10px;
  box-shadow:var(--sh-l);z-index:200;text-align:left;letter-spacing:0}
 .tip:hover::after,.tip:focus::after{display:block}
-button,.btn{background:var(--accent);color:#fff;border:1px solid var(--accent);
- border-radius:var(--r-s);padding:7px 13px;font:inherit;font-size:13.5px;font-weight:550;
- cursor:pointer;text-decoration:none;display:inline-block;line-height:1.4;
- transition:background .12s,border-color .12s,box-shadow .12s}
-button:hover,.btn:hover{background:var(--accent-d);border-color:var(--accent-d)}
+/* 단추 — 검정 알약 (보조는 흰 바탕 · 회색 테두리) */
+button,.btn{background:var(--ink);color:#fff;border:1px solid var(--ink);
+ border-radius:20px;padding:8px 20px 7px;font:inherit;font-size:14px;font-weight:700;
+ cursor:pointer;text-decoration:none;display:inline-block;line-height:1.4;letter-spacing:-.01em;
+ transition:background .15s,border-color .15s,color .15s}
+button:hover,.btn:hover{background:var(--ink-h);border-color:var(--ink-h);text-decoration:none}
 button:active,.btn:active{transform:translateY(.5px)}
 /* 키보드로 옮겨 다닐 때 지금 어디인지 보여야 한다 (마우스 클릭에는 안 뜬다) */
 button:focus-visible,.btn:focus-visible,input:focus-visible,select:focus-visible,
 textarea:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-button:disabled{opacity:.5;cursor:not-allowed}
-.btn.sec,button.sec{background:var(--card);color:var(--txt2);border-color:var(--line)}
-.btn.sec:hover,button.sec:hover{background:var(--bg);border-color:#d0d4da;color:var(--txt)}
-button.danger,.btn.danger{background:#dc2626;border-color:#dc2626}
-button.danger:hover,.btn.danger:hover{background:#b91c1c;border-color:#b91c1c}
+button:disabled{opacity:.4;cursor:not-allowed}
+.btn.sec,button.sec{background:var(--card);color:var(--txt);border-color:#000}
+.btn.sec:hover,button.sec:hover{background:var(--ink);border-color:var(--ink);color:#fff}
+button.danger,.btn.danger{background:#e2231a;border-color:#e2231a}
+button.danger:hover,.btn.danger:hover{background:#b8160f;border-color:#b8160f}
 /* 지우기처럼 **되돌릴 수 없는** 일은 눈에 띄되 손이 먼저 가면 안 된다.
    평소엔 조용히 있다가 손이 닿으면 빨갛게 찬다. */
-button.ghost,.btn.ghost{background:var(--card);color:#c02626;border-color:#f3c9c9}
-button.ghost:hover,.btn.ghost:hover{background:#dc2626;color:#fff;border-color:#dc2626}
+button.ghost,.btn.ghost{background:var(--card);color:#d01c14;border-color:#f1c4c1}
+button.ghost:hover,.btn.ghost:hover{background:#e2231a;color:#fff;border-color:#e2231a}
 /* 단추가 여럿 늘어서는 줄 */
-.bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 14px}
+.bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 16px}
 .bar .muted{margin-left:2px}
-table{border-collapse:collapse;width:100%;font-size:13px}
+table{border-collapse:collapse;width:100%;font-size:13.5px}
 /* 칸마다 테두리를 두른다. 가로줄만 있으면 열이 여럿일 때 **어디까지가 한 칸인지**
-   눈으로 자를 수가 없다 — 엑셀에서 표를 볼 때 격자를 켜는 이유와 같다.
-   선은 칸이 갈라질 만큼만 짙게 둔다 — 검정 실선은 표를 무겁고 낡아 보이게 했다.
+   눈으로 자를 수가 없다. 선은 칸이 갈라질 만큼만 옅게 둔다.
    (대시보드 표의 «격자» 모양은 고른 사람이 정한 대로 검정이다.) */
-th,td{border:1px solid var(--grid);padding:8px 10px;text-align:left;
+th,td{border:1px solid var(--grid);padding:10px 12px;text-align:left;
  white-space:nowrap;max-width:260px;overflow:hidden;text-overflow:ellipsis}
 /* 머리글은 줄바꿈을 허용한다. 안 그러면 '저널_주저자_수' 같은 긴 이름 하나가
    값은 한 글자뿐인 열을 통째로 넓혀 버린다. keep-all 은 한국어 낱말을 안 쪼갠다. */
-th{background:#f8f9fb;position:sticky;top:0;white-space:normal;word-break:keep-all;
- line-height:1.3;vertical-align:bottom;font-size:12px;font-weight:650;color:var(--txt2);
- padding:9px 10px;border-bottom:1px solid #cfd5dd;z-index:1}
-/* 열 성격에 맞춘 너비. 다 같게 하면 어떤 건 남고 어떤 건 모자란다. */
+th{background:#f7f7f7;position:sticky;top:0;white-space:normal;word-break:keep-all;
+ line-height:1.3;vertical-align:bottom;font-size:12.5px;font-weight:700;color:var(--txt2);
+ padding:11px 12px;border-bottom:1px solid #d9d9d9;z-index:1}/* 열 성격에 맞춘 너비. 다 같게 하면 어떤 건 남고 어떤 건 모자란다. */
 .w-xs{max-width:76px;min-width:52px}
 .w-sm{max-width:96px;min-width:64px}
 .w-md{max-width:150px;min-width:88px}
@@ -160,45 +172,71 @@ th{background:#f8f9fb;position:sticky;top:0;white-space:normal;word-break:keep-a
 .scroll table td.ctl{overflow:visible}
 /* 얼룩말 무늬 대신 **지금 보고 있는 줄**만 밝힌다. 눈이 가로로 따라가기 쉽고
    화면도 조용해진다. (자를 대고 읽던 걸 마우스가 대신한다) */
-.scroll table tr:hover td{background:var(--accent-w)}
+.scroll table tr:hover td{background:#f5f9ff}
 .scroll{overflow:auto;max-height:70vh;border:1px solid var(--line);border-radius:var(--r-s);
  background:var(--card)}
-.flag{color:#c02626;font-weight:650}
-.ok{color:#15803d}
-.muted{color:var(--muted);font-size:12.5px}
+.scroll>table>tbody>tr:first-child>th,.scroll>table>tr:first-child>th{border-top:0}
+.flag{color:#d01c14;font-weight:700}
+.ok{color:#0a8a3a}
+.muted{color:var(--muted);font-size:13px}
 /* 작업 결과 알림 — 화면 맨 위 띠가 아니라 오른쪽 위에 잠깐 떴다 사라진다.
    띠로 붙이면 아래 내용이 통째로 밀려서, 방금 고친 자리가 눈에서 사라진다.
    자리를 차지하지 않게 화면 위에 띄우고, 좁게 잡아 뒤를 가리지 않는다. */
-#알림상자{position:fixed;top:58px;right:18px;z-index:900;display:flex;
+#알림상자{position:fixed;top:calc(var(--hh) + 10px);right:22px;z-index:900;display:flex;
  flex-direction:column;gap:8px;width:min(340px,42vw);pointer-events:none}
 main .toast{display:none}          /* 제자리로 옮기기 전에는 안 보인다 */
 #알림상자 .toast{display:block;pointer-events:auto;cursor:pointer;
- background:var(--card);border:1px solid var(--line);border-radius:var(--r-s);
- box-shadow:var(--sh-l);padding:11px 13px 11px 32px;font-size:13.5px;
+ background:#1c1c1c;border:0;border-radius:14px;color:#fff !important;
+ box-shadow:var(--sh-l);padding:13px 16px 13px 36px;font-size:13.5px;font-weight:500;
  line-height:1.45;color:var(--txt);position:relative;word-break:break-word;
  opacity:0;transform:translateY(-6px);animation:토스트등장 .16s ease-out forwards}
-#알림상자 .toast::before{content:'';position:absolute;left:12px;top:15px;
+#알림상자 .toast::before{content:'';position:absolute;left:15px;top:18px;
  width:9px;height:9px;border-radius:50%}
 #알림상자 .toast.ok::before{background:#22c55e}
 #알림상자 .toast.bad::before{background:#dc2626}
-#알림상자 .toast.bad{border-color:#f3c9c9}
+#알림상자 .toast.bad{background:#2a1212}
 #알림상자 .toast.out{opacity:0;transform:translateY(-6px);
  transition:opacity .35s,transform .35s}
 @keyframes 토스트등장{to{opacity:1;transform:none}}
 @media (max-width:700px){#알림상자{width:auto;left:12px;right:12px;top:52px}}
-.warn{background:#fffaeb;border:1px solid #fde68a;border-left:3px solid #f59e0b;
- padding:11px 14px;border-radius:var(--r-s);margin-bottom:14px;color:#7c4a03}
-.done{background:#f0fdf4;border:1px solid #bbf7d0;border-left:3px solid #22c55e;
- padding:11px 14px;border-radius:var(--r-s);margin-bottom:14px;color:#14532d}
+.warn{background:#fff8e6;border:0;padding:13px 16px;border-radius:var(--r-s);
+ margin-bottom:16px;color:#6b4300}
+.done{background:#eaf8ef;border:0;padding:13px 16px;border-radius:var(--r-s);
+ margin-bottom:16px;color:#0c5a2b}
 input[type=password],input[type=text],input[type=number],input[type=email],
-input[type=search],select,textarea{padding:7px 10px;border:1px solid var(--line);
- border-radius:var(--r-s);font:inherit;font-size:13.5px;background:var(--card);
- color:var(--txt);transition:border-color .12s,box-shadow .12s}
-input[type=text]:focus,input[type=password]:focus,input[type=number]:focus,
-select:focus,textarea:focus{border-color:var(--accent);
- box-shadow:0 0 0 3px var(--accent-w);outline:none}
-input::placeholder{color:#aeb4bd}
-.login{max-width:360px;margin:14vh auto}
+input[type=search],input[type=date],input[type=time],select,textarea{padding:8px 12px;
+ border:1px solid #ddd;border-radius:var(--r-i);font:inherit;font-size:14px;
+ background:var(--card);color:var(--txt);transition:border-color .12s,box-shadow .12s}
+input[type=text]:focus,input[type=password]:focus,input[type=number]:focus,input[type=email]:focus,
+input[type=search]:focus,select:focus,textarea:focus{border-color:var(--ink);box-shadow:none;outline:none}
+input[type=file]{font-size:13.5px;color:var(--muted);max-width:100%}
+button+span.muted,.btn+span.muted{margin-left:10px}
+.btn.seg{border-color:var(--line);font-weight:500}.btn.seg:hover{border-color:var(--ink);background:#fff;color:var(--ink)}
+.btn.seg.on,.btn.seg.on:hover{background:var(--ink);border-color:var(--ink);color:#fff;font-weight:700}
+.btn.seg.on .muted{color:#bbb}
+input[type=checkbox],input[type=radio]{accent-color:var(--ink)}
+input[type=file]::file-selector-button{font:700 13px var(--font);margin-right:12px;padding:7px 18px;
+border:1px solid var(--ink);border-radius:20px;background:#fff;color:var(--ink);cursor:pointer;
+transition:background .15s,color .15s}
+input[type=file]::file-selector-button:hover{background:var(--ink);color:#fff}
+input::placeholder,textarea::placeholder{color:#a3a3a3}
+/* 로그인 — 왼쪽은 검정 판에 큰 글, 오른쪽은 입력 */
+.login{min-height:100vh;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(380px,1fr);background:var(--card)}
+.login .hero{background:var(--ink);color:#fff;padding:56px 64px;display:flex;flex-direction:column;
+ justify-content:space-between}
+.login .hero .brand{font:800 24px/1 var(--font-d);letter-spacing:-.03em;display:flex;align-items:center;gap:10px}
+.login .hero .brand i{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;
+ border-radius:10px;background:#fff;color:#000;font:800 14px/1 var(--font-d);font-style:normal}
+.login .hero h1{font:800 clamp(34px,4.2vw,56px)/1.15 var(--font-d);letter-spacing:-.04em;margin:0}
+.login .hero p{color:#b5b5b5;font-size:15px;margin:18px 0 0}
+.login .hero small{color:#8a8a8a;font-size:12.5px}
+.login .form{display:flex;align-items:center;justify-content:center;padding:40px}
+.login form{width:min(380px,100%)}
+.login form h2{font-size:26px;margin:0 0 6px}
+.login form .muted{display:block;margin-bottom:28px}
+.login form input{width:100%;height:50px;font-size:15px;margin-bottom:12px}
+.login form button{width:100%;height:50px;font-size:15px;margin-top:8px}
+@media (max-width:860px){.login{grid-template-columns:1fr}.login .hero{padding:32px}}
 .pill{padding:2px 9px;border-radius:99px;font-size:11px;font-weight:650;
  display:inline-block;line-height:1.7}
 .p-미분류{background:#fee2e2;color:#b91c1c}
@@ -522,12 +560,12 @@ ol.obsteps li span{color:var(--txt2);font-size:13px}
 .ph-acts form{display:inline}
 .ph-acts2{display:flex;gap:12px;align-items:center;font-size:13px}
 .ph-acts2 button{padding:4px 10px;font-size:12.5px}
-nav.secnav{position:sticky;top:51px;z-index:40;display:flex;gap:4px;flex-wrap:wrap;
- background:rgba(245,246,248,.94);backdrop-filter:blur(4px);padding:8px 2px;margin:-6px 0 12px}
+nav.secnav{position:sticky;top:var(--hh);z-index:40;display:flex;gap:4px;flex-wrap:wrap;
+ background:rgba(247,247,247,.94);backdrop-filter:blur(6px);padding:8px 2px;margin:-6px 0 12px}
 nav.secnav a{font-size:13px;padding:4px 11px;border-radius:99px;color:var(--txt2);
  border:1px solid transparent}
 nav.secnav a:hover{background:var(--card);border-color:var(--line);text-decoration:none}
-.card[id]{scroll-margin-top:104px}
+.card[id]{scroll-margin-top:124px}
 h2.hrow{display:flex;align-items:center;gap:10px}
 h2.hrow .ro-note{font-weight:400;display:none}
 table.kv th{width:180px;background:#fafbfc;font-weight:600;vertical-align:top;padding-top:10px}
@@ -649,6 +687,16 @@ details.bedit[open]>summary.bsum{border-bottom:1px solid var(--line2);margin-bot
 """
 
 
+#: 시스템 이름 — 머리 · 탭 제목 · 로그인 화면
+앱이름 = "AI Recruiter"
+
+
+def 글꼴CSS() -> str:
+    from .pages.assets import 글꼴CSS as _글꼴          # 화면들이 다 읽힌 뒤라 여기서 부른다
+
+    return _글꼴()
+
+
 #: 지금 처리 중인 요청 경로. 어느 탭에 불을 켤지 정하는 데만 쓴다.
 #: _page 를 부르는 곳이 마흔 군데라 인자를 하나 더 받게 하는 대신 여기 둔다.
 #: 요청마다 스레드가 따로라 값이 섞이지 않는다.
@@ -670,15 +718,14 @@ def _탭들(me: User | None, badge: str,
     몰랐다. 일이 흘러가는 차례(보고 → 뽑고 → 연락하고 → 들여다본다)대로 넷만 둔다.
     """
     후보 = [
-        # 들어와서 제일 먼저 볼 것 — 여러 화면에 흩어진 «처리할 것» 모음.
-        ("오늘 할 일", "/todo", ("/todo",), (), can(me, "지원자_등록")),
-        ("전체 명단", "/", ("/", "/candidate", "/attachment", "/export.xlsx", "/find"),
+        # «내 업무»(여러 화면에 흩어진 처리할 것 모음)는 탭이 아니라 오른쪽 위에 숫자와 함께 둔다.
+        ("지원자", "/", ("/", "/candidate", "/attachment", "/export.xlsx", "/find"),
          (), can(me, "지원자_목록")),
         ("채용 현황", "/recruit", ("/recruit",), (),
          can(me, "채용현황_수정") or can(me, "지원자_조회")),
         (f"메일{메일배지}", "/mail", ("/mail",),
-         (("메일 템플릿 관리", "/mail"),
-          (f"메일 발송이력{메일배지}", "/mail/log")),
+         (("메일 템플릿", "/mail"),
+          (f"발송 내역{메일배지}", "/mail/log")),
          can(me, "메일_템플릿")),
         ("대시보드", "/dash", ("/dash",), (), can(me, "대시보드_조회")),
     ]
@@ -690,16 +737,16 @@ def _설정들(me: User | None, badge: str) -> list[tuple[str, str, tuple[str, .
     """오른쪽 «설정» 메뉴에 모을 화면 (라벨, 주소, 이 항목에 속하는 경로들)."""
     학회 = "/names?kind=" + urllib.parse.quote("학회·저널")
     후보 = [
-        (f"명칭 관리{badge}", 학회, ("/names",), can(me, "명칭_관리")),
-        ("부서·과제", "/org", ("/org",), can(me, "부서과제_관리")),
-        ("과제 정보 (매칭)", "/match", ("/match",), can(me, "부서과제_관리")),
+        (f"명칭 사전{badge}", 학회, ("/names",), can(me, "명칭_관리")),
+        ("부서 · 과제", "/org", ("/org",), can(me, "부서과제_관리")),
+        ("과제 매칭 정보", "/match", ("/match",), can(me, "부서과제_관리")),
         ("표 항목", "/fields", ("/fields",), can(me, "열_구성")),
-        ("계정", "/users", ("/users",), can(me, "계정_현업추가")),
+        ("계정 관리", "/users", ("/users",), can(me, "계정_현업추가")),
         ("변경 이력", "/history", ("/history",), can(me, "변경이력_조회")),
-        ("운영 설정", "/admin/settings", ("/admin/settings",), can(me, "운영_설정")),
-        ("사내 코워크 연결", "/admin/agent", ("/admin/agent",), can(me, "에이전트_관리")),
+        ("시스템 설정", "/admin/settings", ("/admin/settings",), can(me, "운영_설정")),
+        ("코워크 연결", "/admin/agent", ("/admin/agent",), can(me, "에이전트_관리")),
         ("AI 스킬 · 팀 메모", "/admin/assistant", ("/admin/assistant",), can(me, "에이전트_관리")),
-        ("외부 탭", "/admin/tabs", ("/admin/tabs",), can(me, "운영_설정")),
+        ("외부 서비스 탭", "/admin/tabs", ("/admin/tabs",), can(me, "운영_설정")),
         ("알림 메일", "/admin/notify", ("/admin/notify",), can(me, "운영_설정")),
     ]
     return [(라벨, 주소, 소속) for 라벨, 주소, 소속, 보임 in 후보 if 보임]
@@ -727,7 +774,7 @@ def _알림(msg: str = "", err: str = "") -> str:
     자리를 뺏을 이유가 없다. 오른쪽 위에 잠깐 띄우고 저절로 없앤다.
 
     여기 쓰는 건 **한 번 하고 끝나는 일의 결과**뿐이다(저장했습니다 · 지웠습니다).
-    화면에 계속 붙어 있어야 하는 안내 — 연습 모드입니다, 검토가 필요한 CV 가
+    화면에 계속 붙어 있어야 하는 안내 — 테스트 모드입니다, 검토가 필요한 CV 가
     3건 있습니다 — 는 띠 그대로 둔다. 10초 뒤에 사라지면 안 되는 글이다.
     """
     조각 = [f"<div class='toast {종류}' role='status'>{html.escape(글)}</div>"
@@ -770,12 +817,17 @@ def _page(title: str, body: str, nav: bool = True, me: User | None = None,
         폄 = "".join(f"<a href='{ㅈ}'>{ㄹ}</a>" for ㄹ, ㅈ in 하위)
         링크.append(f"<span class='tab'>{본체}<span class='sub'>{폄}</span></span>")
 
-    # 오른쪽: 지원자 추가(이 앱의 첫 일) · 설정 · 사용법 · 누구 · 로그아웃
+    # 오른쪽: 내 업무 · 지원자 등록(이 앱의 첫 일) · 설정 · 사용법 · 누구 · 로그아웃
     오른쪽 = []
-    if can(me, "지원자_등록"):
+    if nav and can(me, "지원자_등록"):
+        from .pages.todo import 할일수          # 화면들이 다 읽힌 뒤라 여기서 부른다
+
+        수 = 할일수(me)
+        오른쪽.append("<a class='todo" + (" on" if 경로.startswith("/todo") else "") + "' href='/todo'>내 업무"
+                    + (f"<span class='cnt'>{수 if 수 < 100 else '99+'}</span>" if 수 else "") + "</a>")
         오른쪽.append("<a class='hbtn' href='/upload'"
                     + (" aria-current='page'" if 경로.startswith("/upload") else "")
-                    + ">+ 지원자 추가</a>")
+                    + ">지원자 등록</a>")
     설정 = _설정들(me, badge)
     if 설정:
         지금설정 = next((주소 for _l, 주소, 소속 in 설정 if _지금탭(경로, 소속)), "")
@@ -797,7 +849,7 @@ def _page(title: str, body: str, nav: bool = True, me: User | None = None,
         if me else ""
     )
     header = (
-        "<header><span class='brand'>지원자 관리</span>" + "".join(링크)
+        f"<header><a class='brand' href='{홈(me)}'>{앱이름}</a>" + "".join(링크)
         + "<span class='sp'></span>" + "".join(오른쪽)
         + f"{누구}<a href='/logout'>로그아웃</a></header>"
         if nav
@@ -806,7 +858,8 @@ def _page(title: str, body: str, nav: bool = True, me: User | None = None,
     return (
         f"<!doctype html><html lang='ko'><head><meta charset='utf-8'>"
         f"<meta name='viewport' content='width=device-width,initial-scale=1'>"
-        f"<title>{html.escape(title)}</title><style>{_CSS}</style></head>"
+        f"<title>{html.escape(title)} · {앱이름}</title>"
+        f"<style>{글꼴CSS()}{_CSS}</style></head>"
         f"<body{f' style=--mainw:{폭}' if 폭 else ''}>{header}<main>{body}</main>"
         + (f"<script>{_TABLE_JS}{_INLINE_JS}{_HELP_JS}</script>" if nav else "")
         + "</body></html>"

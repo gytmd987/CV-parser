@@ -1,6 +1,6 @@
-"""AI 도우미 도구 — 스킬 · 팀 메모 · 예약 (사내 코워크 · PC 의 CV 에이전트가 같이 쓴다) + 대화 저장(내부).
+"""AI 어시스턴트 도구 — 스킬 · 팀 메모 · 예약 (사내 코워크 · PC 의 CV 에이전트가 같이 쓴다) + 대화 저장(내부).
 
-스킬과 팀 메모는 관리자가 «설정 › AI 스킬 · 팀 메모» 화면에서 넣거나, 운영 설정 «팀 스킬 · 팀 메모 고치기
+스킬과 팀 메모는 관리자가 «설정 › AI 스킬 · 팀 메모» 화면에서 넣거나, 시스템 설정 «팀 스킬 · 팀 메모 고치기
 허용» 이 켜져 있으면 에이전트가 skill_save · team_memo_save 로 만들고 고친다 (지우기는 관리자만).
 에이전트가 고친 스킬의 스크립트는 관리자가 «확인함» 을 누르기 전까지 PC 에서 실행할 때마다 묻는다.
 예약과 대화는 토큰(사람)마다 따로다 — 남의 것은 보이지 않는다.
@@ -108,10 +108,10 @@ def skill_bundle(me: User, args: dict) -> dict:
             "고친이": s["고친이"], "고친때": s["고친때"], "에이전트가고침": 에이전트가고침(s)}
 
 
-# --- 스킬 · 팀 메모 (고치기 — 운영 설정이 허용할 때) ---------------------------------------
+# --- 스킬 · 팀 메모 (고치기 — 시스템 설정이 허용할 때) ---------------------------------------
 def _고치기허용() -> None:
     if not settings.agent_skill_edit:
-        raise _오류("운영 설정 «AI 도우미 · 코워크: 팀 스킬 · 팀 메모 고치기 허용» 이 꺼져 있습니다 — "
+        raise _오류("시스템 설정 «AI 어시스턴트 · 코워크: 팀 스킬 · 팀 메모 수정 허용» 이 꺼져 있습니다 — "
                   "관리자에게 켜 달라고 하거나 «설정 › AI 스킬 · 팀 메모» 화면에서 고치세요.")
 
 
@@ -187,7 +187,7 @@ def skill_save(me: User, args: dict) -> dict:
         무엇.append("파일 " + ", ".join(바뀜[:20]))
     if 지움:
         무엇.append("파일 지움 " + ", ".join(지움[:20]))
-    audit.record(me.아이디, "AI 도우미", s["이름"], 항목="스킬",
+    audit.record(me.아이디, "AI 어시스턴트", s["이름"], 항목="스킬",
                  이전값=(전["본문"][:500] if 전 and 전["본문"] != s["본문"] else ""),
                  새값=(s["본문"][:500] if not 전 or 전["본문"] != s["본문"] else ""),
                  비고="에이전트가 스킬 " + ("고침" if 전 else "만듦") + (f" ({'; '.join(무엇)})" if 무엇 else " (바뀐 것 없음)"))
@@ -209,7 +209,7 @@ def team_memo_save(me: User, args: dict) -> dict:
     전 = assistant.set_memo(글, 누가=me.아이디)
     if 전.strip() != 글.strip():
         from .state import audit
-        audit.record(me.아이디, "AI 도우미", "팀 메모", 항목="팀 메모", 이전값=전[:500], 새값=글.strip()[:500],
+        audit.record(me.아이디, "AI 어시스턴트", "팀 메모", 항목="팀 메모", 이전값=전[:500], 새값=글.strip()[:500],
                      비고="에이전트가 팀 메모 고침")
     return {"저장": True, "글자수": len(글.strip())}
 
@@ -232,7 +232,7 @@ def schedule_save(me: User, args: dict) -> dict:
         raise _오류(str(exc)) from None
     from .state import audit
     audit.record(me.아이디, "예약", str(r["id"]), 항목=r["이름"], 새값=r["할일"][:200],
-                 비고="AI 도우미 예약 " + ("고침" if sid else "추가"))
+                 비고="AI 어시스턴트 예약 " + ("고침" if sid else "추가"))
     return {"저장": r}
 
 
@@ -246,7 +246,7 @@ def schedule_delete(me: User, args: dict) -> dict:
         raise _오류("없는 예약입니다.")
     assistant.delete_schedule(_주인(me), sid)
     from .state import audit
-    audit.record(me.아이디, "예약", str(sid), 항목=s["이름"], 비고="AI 도우미 예약 지움")
+    audit.record(me.아이디, "예약", str(sid), 항목=s["이름"], 비고="AI 어시스턴트 예약 지움")
     return {"지움": s["이름"]}
 
 

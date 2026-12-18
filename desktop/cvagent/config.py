@@ -49,7 +49,7 @@ class Config:
     llm_temperature: float = 0.6
     #: 생각(thinking) 켜기 — 도구를 고르는 일은 켜는 쪽이 정확하다
     thinking: bool = True
-    #: 지원자 관리 시스템 주소와 사내 코워크 연결에서 발급한 토큰
+    #: 지원자 관리 시스템 주소와 코워크 연결에서 발급한 토큰
     system_url: str = "http://localhost:8600"
     system_token: str = ""
     #: msedge · chrome · chromium (chromium 은 `playwright install chromium` 필요)
