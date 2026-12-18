@@ -64,7 +64,9 @@ class Config:
     search_home: str = "https://www.google.com/?hl=ko"
     port: int = 8765
     #: 한 번의 요청에서 도구를 부르는 최대 횟수
-    max_steps: int = 30
+    max_steps: int = 60
+    #: 대화가 이 글자 수를 넘으면 오래된 도구 결과부터 줄인다 (LLM 서버의 --max-model-len 에 맞춘다)
+    history_chars: int = 90000
     #: 한 번의 요청에서 브라우저를 쓰는(검색 · 열기 · 누르기 …) 최대 횟수
     max_browser_actions: int = 25
     #: 예약 작업을 이 PC 에서 실행 (켜져 있는 동안 1분마다 확인)
@@ -87,7 +89,7 @@ class Config:
             setattr(c, 이름, str(g(이름, getattr(c, 이름))))
         for 이름 in ("llm_timeout", "llm_temperature"):
             setattr(c, 이름, float(g(이름, getattr(c, 이름))))
-        for 이름 in ("llm_max_tokens", "port", "max_steps", "max_browser_actions"):
+        for 이름 in ("llm_max_tokens", "port", "max_steps", "max_browser_actions", "history_chars"):
             setattr(c, 이름, int(g(이름, getattr(c, 이름))))
         for 이름 in ("thinking", "show_browser", "auto_approve", "schedules"):
             setattr(c, 이름, _참(g(이름, "1" if getattr(c, 이름) else "0")))

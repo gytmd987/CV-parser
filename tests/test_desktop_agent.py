@@ -607,3 +607,59 @@ def test_대화_예약_화면_API(시스템, web_client):
         assert api("/api/schedules")["schedules"] == []
     finally:
         서버.shutdown()
+
+
+# --- 긴 작업(대시보드 등): 결과 잘림 표시 · 설명서는 남기기 · 길이 초과 회복 -------------------------
+def test_결과는_도구마다_상한이_다르고_잘리면_알린다():
+    from cvagent.agent import 결과자르기
+
+    assert 결과자르기("dash_get", "x" * 30000) == "x" * 30000            # 기존 설정은 잘리지 않게 크게
+    잘림 = 결과자르기("candidates_search", "y" * 20000)
+    assert 잘림.startswith("y" * 12000) and "잘림: 전체 20,000자 중 앞 12,000자" in 잘림
+    assert "잘림" in 결과자르기("dash_reference", "z" * 50000)
+
+
+def test_대화가_길어도_설명서는_남긴다(시스템):
+    a, _ = _에이전트(시스템, [], history_chars=30000)
+    c = a.지금
+
+    def 부르고(이름, 길이):
+        cid = f"c{len(c.messages)}"
+        c.messages.append({"role": "assistant", "content": "", "tool_calls": [
+            {"id": cid, "type": "function", "function": {"name": 이름, "arguments": "{}"}}]})
+        c.messages.append({"role": "tool", "tool_call_id": cid, "content": 이름 + "!" * 길이})
+
+    부르고("dash_guide", 10000)
+    for i in range(10):
+        부르고("dash_preview", 3000)
+    부르고("dash_guide", 10000)                       # 다시 읽은 설명서
+    assert a._줄이기()
+    남은것 = [m["content"][:20] for m in c.messages if m["role"] == "tool"]
+    assert 남은것[0].startswith("(오래된 결과라 생략")   # 옛 설명서는 줄여도
+    assert 남은것[-1].startswith("dash_guide")          # 가장 최근 설명서는 남긴다
+    assert all(x.startswith("dash_preview") for x in 남은것[-7:-1])    # 최근 결과 6개도 남긴다
+
+
+def test_LLM_이_길다고_거절하면_줄여서_다시_보낸다(시스템):
+    class 짧은LLM(가짜LLM):
+        def __call__(self, request):
+            본문 = json.loads(request.content)
+            self.받은것.append(본문)
+            if len(json.dumps(본문["messages"], ensure_ascii=False)) > 30000:
+                return httpx.Response(400, json={"error": {"message": "This model's maximum context length is 8192 tokens"}})
+            return httpx.Response(200, json={"choices": [{"message": self.답들.pop(0)}]})
+
+    cfg = Config(llm_base_url="http://llm/v1", system_token="x")
+    llm = 짧은LLM([{"content": "줄여서 답함"}])
+    a = Agent(cfg, 시스템, 가짜브라우저(), http=httpx.Client(transport=httpx.MockTransport(llm)))
+    for i in range(8):
+        a.messages.append({"role": "assistant", "content": "", "tool_calls": [
+            {"id": f"x{i}", "type": "function", "function": {"name": "candidates_search", "arguments": "{}"}}]})
+        a.messages.append({"role": "tool", "tool_call_id": f"x{i}", "content": "결과" * 3000})
+    a.run("정리해줘")
+    assert a.events[-2]["type"] == "assistant" and a.events[-2]["text"] == "줄여서 답함"
+    assert any(e["type"] == "note" and "줄이고 다시" in e["text"] for e in a.events)
+    # 줄여도 안 되면 무엇을 고칠지 알려 준다
+    b, _ = _에이전트(시스템, [], 오류="maximum context length is 10 tokens")
+    b.run("x")
+    assert "--max-model-len" in [e for e in b.events if e["type"] == "error"][0]["text"]

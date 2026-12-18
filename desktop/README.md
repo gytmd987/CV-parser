@@ -101,6 +101,9 @@ python -m cvagent
 | 시작할 때 «시스템에 연결하지 못했습니다» | 시스템 주소 · 토큰 · «에이전트 접속 받기» |
 | «LLM 서버가 도구 호출을 받지 않습니다» | vLLM 에 위 5번 옵션 |
 | 브라우저가 안 뜸 | Edge 설치 여부, 또는 `CVAGENT_BROWSER=chromium` + `python -m playwright install chromium` |
+| «LLM 을 60번 불러도 끝나지 않아 멈췄습니다» | «계속» 이라고 하면 이어 합니다. 자주 그러면 `CVAGENT_MAX_STEPS` 를 늘리기 |
+| «LLM 서버가 받을 수 있는 길이를 넘었습니다» | «새 대화» 로 나누기, 또는 vLLM `--max-model-len` 을 늘리기 · `CVAGENT_HISTORY_CHARS` 를 낮추기 |
+| 대시보드를 «똑같이» 만들다 헤맴 | 기존 대시보드면 «○○ 대시보드 복사해서 고쳐줘» 라고 시키기 (처음부터 만드는 것보다 정확) |
 | 답이 느림 | `CVAGENT_THINKING=0` (빠르지만 도구 선택이 덜 정확할 수 있음) |
 
 설정 파일 위치: 실행한 폴더의 `cvagent.env`, 또는 `%USERPROFILE%\.cvagent\cvagent.env`.

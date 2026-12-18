@@ -239,6 +239,13 @@ SYSTEM_PROMPT = """너는 «CV 에이전트» — 지원자 관리 시스템 안
   사용자에게 묻는다.
 - 시스템을 고치는 도구는 사용자 확인을 거쳐 실행된다. 사용자가 거절하면 그 일은 하지 않고 다른 방법을 묻는다.
 - 여러 건을 바꿀 때는 먼저 무엇을 바꿀지 목록으로 정리하고 진행한다.
+- 대시보드:
+  · 이미 있는 대시보드와 **같게 · 비슷하게** 만들라면 처음부터 만들지 말고 dash_copy 로 복사한 뒤 다른 점만 고친다.
+  · 사용자가 형식(표 · 항목 목록)을 주면, 먼저 dash_guide · dash_reference 를 읽고 그 형식을 어떤 블록 · 수식으로
+    만들지 짧게 정리한 다음 블록을 **하나씩** 추가한다. 블록마다 dash_preview(또는 추가 결과의 미리보기)로 값이
+    맞는지 보고 다음으로 넘어간다. 한꺼번에 많이 넣고 나중에 고치지 않는다.
+  · 거절(Rejected)되면 오류 문구를 그대로 읽고 그 부분만 고친다. 같은 방식으로 두 번 실패하면 dash_guide 의 해당
+    부분을 다시 읽는다. 판(version) 충돌이면 dash_get 으로 다시 읽고 이어 한다.
 - 도구가 오류를 내면 메시지를 읽고 고쳐서 다시 부르되, 같은 실패를 세 번 넘게 되풀이하지 않는다.
 - 메일 발송은 할 수 없다. 템플릿만 준비한다.
 - 사용자가 «매주 · 매일 · 몇 시에 ~해줘» 처럼 정해진 때에 할 일을 시키면 schedule_save 로 예약을 만든다
@@ -266,12 +273,39 @@ SYSTEM_PROMPT = """너는 «CV 에이전트» — 지원자 관리 시스템 안
 
 #: 모델에게 돌려줄 도구 결과 글자 수 상한
 RESULT_LIMIT = 12000
-#: 대화 전체가 이보다 길면 오래된 도구 결과부터 줄인다 (컨텍스트를 아낀다)
+#: 설명서 · 규칙표 · 기존 설정처럼 **잘리면 일을 망치는** 결과의 상한
+BIG_RESULT_LIMIT = 40000
+#: 대화 전체가 이보다 길면 오래된 도구 결과부터 줄인다 (컨텍스트를 아낀다) — 설정 history_chars
 HISTORY_LIMIT = 90000
+#: 대화가 길어져도 지우지 않는 결과 (일하는 내내 봐야 하는 설명서 · 스킬). 같은 도구의 가장 최근 것만 남긴다.
+고정도구 = frozenset({"guide", "dash_guide", "dash_reference", "fields_guide", "recruit_guide", "manage_guide",
+                  "skill_get", "skill_file", "assistant_context"})
+#: 잘리지 않게 크게 돌려주는 도구
+큰결과도구 = 고정도구 | {"dash_get", "candidate_get", "recruit_get"}
+_생략 = "(오래된 결과라 생략 — 필요하면 다시 부르세요)"
+
+
+def 결과자르기(이름: str, 결과: str) -> str:
+    """도구 결과를 상한까지 자른다. 잘랐으면 잘렸다고 끝에 적는다 (모델이 모른 채 깨진 JSON 을 믿지 않게)."""
+    한도 = BIG_RESULT_LIMIT if 이름 in 큰결과도구 else RESULT_LIMIT
+    if len(결과) <= 한도:
+        return 결과
+    return (결과[:한도] + f"\n…(잘림: 전체 {len(결과):,}자 중 앞 {한도:,}자만 보냄. 뒷부분이 필요하면 범위를 좁혀 "
+            "다시 부르세요 — 예: 블록 하나만, 지원자 한 명만)")
+
+
+def _맥락초과(글: str) -> bool:
+    낮춤 = (글 or "").lower()
+    return any(k in 낮춤 for k in ("maximum context length", "max_model_len", "maximum model length",
+                                  "context length", "prompt is too long", "too many tokens", "longer than the maximum"))
 
 
 class Stopped(Exception):
     pass
+
+
+class _맥락오류(RuntimeError):
+    """LLM 서버가 «입력이 너무 길다» 고 거절했다."""
 
 
 class Agent:
@@ -433,6 +467,22 @@ class Agent:
 
     # -- LLM -----------------------------------------------------------------------------
     def _llm(self) -> dict:
+        for 시도 in range(3):
+            try:
+                return self._llm한번()
+            except _맥락오류 as exc:
+                if 시도 == 2 or not self._줄이기(강하게=True, 한도=self._한도() // (2 if 시도 == 0 else 4)):
+                    raise RuntimeError(
+                        "대화가 LLM 서버가 받을 수 있는 길이를 넘었습니다. «새 대화» 로 나눠서 시키거나, vLLM 을 띄울 때 "
+                        "--max-model-len 을 늘리세요 (예: 65536 · 131072). "
+                        f"(서버 답: {str(exc)[:300]})") from None
+                self.emit("note", text="대화가 길어 오래된 결과를 줄이고 다시 보냅니다.")
+        raise RuntimeError("LLM 을 부르지 못했습니다.")
+
+    def _한도(self) -> int:
+        return int(getattr(self.cfg, "history_chars", HISTORY_LIMIT) or HISTORY_LIMIT)
+
+    def _llm한번(self) -> dict:
         c = self.활성 or self.지금
         본문 = {"model": self.cfg.llm_model, "messages": [{"role": "system", "content": self._지시문글}, *c.messages],
                "tools": self.tools(),
@@ -448,6 +498,8 @@ class Agent:
             본문.pop("chat_template_kwargs")
             r = self._http.post(url, json=본문, headers=h)
         if r.status_code >= 400:
+            if _맥락초과(r.text):
+                raise _맥락오류(r.text)
             if "tool" in r.text.lower() and ("auto" in r.text.lower() or "parser" in r.text.lower()):
                 raise RuntimeError(
                     "LLM 서버가 도구 호출을 받지 않습니다. vLLM 을 띄울 때 "
@@ -456,18 +508,42 @@ class Agent:
             raise RuntimeError(f"LLM 오류 {r.status_code}: {r.text[:500]}")
         return r.json()["choices"][0]["message"]
 
-    def _줄이기(self) -> None:
-        """대화가 너무 길면 오래된 도구 결과를 «생략» 으로 바꾼다 (최근 6개는 남긴다)."""
+    def _줄이기(self, 강하게: bool = False, 한도: int | None = None) -> bool:
+        """대화가 너무 길면 오래된 도구 결과를 «생략» 으로 바꾼다. 하나라도 줄였으면 True.
+
+        줄이는 차례: ① 설명서 · 스킬이 아닌 결과 중 최근 6개를 뺀 오래된 것 ② 같은 설명서를 여러 번 읽었으면
+        옛것. 강하게(LLM 이 길다고 거절했을 때)면 ③ 최근 2개를 뺀 나머지 결과까지.
+        설명서 · 스킬 본문은 가장 최근 것을 끝까지 남긴다 — 일하는 도중에 규칙을 잊고 헤매지 않게.
+        """
         c = self.활성 or self.지금
-        총 = sum(len(str(m.get("content") or "")) for m in c.messages)
-        if 총 <= HISTORY_LIMIT:
-            return
-        도구결과 = [m for m in c.messages if m.get("role") == "tool"][:-6]
-        for m in 도구결과:
-            if 총 <= HISTORY_LIMIT:
+        한도 = 한도 or self._한도()
+
+        def 길이(m) -> int:
+            return len(str(m.get("content") or "")) + sum(
+                len(str((t.get("function") or {}).get("arguments") or "")) for t in m.get("tool_calls") or [])
+
+        총 = sum(길이(m) for m in c.messages)
+        if 총 <= 한도:
+            return False
+        이름 = {t.get("id"): (t.get("function") or {}).get("name") for m in c.messages
+              for t in m.get("tool_calls") or []}
+        결과들 = [m for m in c.messages if m.get("role") == "tool" and m.get("content") != _생략]
+        보통 = [m for m in 결과들 if 이름.get(m.get("tool_call_id"), m.get("tool_call_id")) not in 고정도구]
+        고정 = [m for m in 결과들 if m not in 보통]
+        최근고정 = {}
+        for m in 고정:
+            최근고정[이름.get(m.get("tool_call_id"), m.get("tool_call_id"))] = id(m)
+        차례 = 보통[:-6] + [m for m in 고정 if id(m) not in 최근고정.values()]
+        if 강하게:
+            차례 += [m for m in 보통[-6:-2] if m not in 차례]
+        줄임 = False
+        for m in 차례:
+            if 총 <= 한도:
                 break
-            총 -= len(m["content"]) - 40
-            m["content"] = "(오래된 결과라 생략 — 필요하면 다시 부르세요)"
+            총 -= len(str(m["content"])) - len(_생략)
+            m["content"] = _생략
+            줄임 = True
+        return 줄임
 
     # -- 도구 실행 --------------------------------------------------------------------------
     def _확인받기(self, 이름: str, 인자: dict) -> tuple[bool, str]:
@@ -654,9 +730,9 @@ class Agent:
                             결과 = f"오류: {type(exc).__name__}: {exc}"
                     self.emit("result", tool=이름, text=결과[:3000], ok=not 결과.startswith(("오류", "거절")))
                     c.messages.append({"role": "tool", "tool_call_id": 부름.get("id") or 이름,
-                                       "content": 결과[:RESULT_LIMIT]})
-            self.emit("assistant", text=f"도구를 {self.cfg.max_steps}번 불러도 끝나지 않아 멈췄습니다. "
-                                        "요청을 나눠서 다시 시켜 주세요.")
+                                       "content": 결과자르기(이름, 결과)})
+            self.emit("assistant", text=f"LLM 을 {self.cfg.max_steps}번 불러도 끝나지 않아 여기서 멈췄습니다. "
+                                        "«계속» 이라고 하면 하던 데서 이어 하고, 요청을 나눠서 시켜도 됩니다.")
         except Stopped:
             self.emit("assistant", text="멈췄습니다.")
         except Exception as exc:  # noqa: BLE001 - 화면에 보여 준다
