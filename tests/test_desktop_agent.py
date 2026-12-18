@@ -252,3 +252,16 @@ def test_읽기전용_표시는_있는_도구만():
     from cvtool.web.agent_tools import 도구들, 읽기전용
 
     assert 읽기전용 <= set(도구들)
+
+
+def test_지어낸_주소는_열지_않는다(시스템):
+    a, _ = _에이전트(시스템, [
+        {"content": "", "tool_calls": [_부름("open_page", url="https://routify-file-proxy-sg.oss-ap-southeast-1.aliyuncs.com/x")]},
+        {"content": "", "tool_calls": [_부름("web_search", query="ICML 학회")]},
+        {"content": "", "tool_calls": [_부름("open_page", url="https://icml.cc/")]},
+        {"content": "", "tool_calls": [_부름("open_page", url="https://example.org/given")]},
+        {"content": "끝"}])
+    a.run("https://example.org/given 도 봐줘")
+    막힘 = [e for e in a.events if e["type"] == "blocked"]
+    assert len(막힘) == 1 and "aliyuncs" in 막힘[0]["text"]
+    assert a.browser.검색 == ["ICML 학회", "https://icml.cc/", "https://example.org/given"]

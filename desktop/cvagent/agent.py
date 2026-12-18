@@ -40,6 +40,14 @@ def _보기만(이름: str, 인자: dict) -> bool:
     return False
 
 
+_주소 = __import__("re").compile(r"https?://[^\s<>\"')\]]+")
+
+
+def _주소열쇠(u: str) -> str:
+    """같은 주소를 같게 본다 (끝의 / · 문장부호 무시)."""
+    return u.strip().rstrip("/.,;:!?").lower()
+
+
 BROWSER_TOOLS = [
     {"type": "function", "function": {
         "name": "web_search",
@@ -101,6 +109,9 @@ class Agent:
         self._확인: dict[int, dict] = {}
         self._생각필드 = True
         self.auto_approve = cfg.auto_approve
+        #: open_page 로 열어도 되는 주소 — 검색 결과에 나왔거나 사용자가 직접 적은 것만.
+        #: 모델이 주소를 지어내는 일이 있다 (Qwen3.8 계열이 없는 외부 저장소 주소를 만들어 낸 보고).
+        self._본주소: set[str] = set()
         self.reset()
 
     # -- 상태 · 사건 -----------------------------------------------------------------------
@@ -122,6 +133,7 @@ class Agent:
         return 시스템 + BROWSER_TOOLS
 
     def reset(self) -> None:
+        self._본주소 = set()
         self.messages = [{"role": "system",
                           "content": SYSTEM_PROMPT.format(instructions=self.mcp.instructions)}]
         self.emit("reset")
@@ -194,6 +206,10 @@ class Agent:
         글 = str(글 or "").strip()
         if not 글:
             return "오류: 검색어(query) 또는 주소(url)가 비어 있습니다."
+        if 이름 == "open_page" and _주소열쇠(글) not in self._본주소:
+            self.emit("blocked", tool=이름, text=글, hits=["검색 결과에 없던 주소"])
+            return ("거절됨: 이 주소는 검색 결과나 사용자 메시지에 나온 적이 없습니다. 주소를 지어내지 말고, "
+                    "web_search 결과의 링크나 사용자가 준 주소만 여세요.")
         걸린 = self.mcp.privacy_hits(글)
         if 걸린:
             self.emit("blocked", tool=이름, text=글, hits=[h.get("종류") for h in 걸린])
@@ -208,6 +224,8 @@ class Agent:
                     "한 번 풀어야 합니다. 사용자에게 그렇게 안내하고 기다리세요.")
         self.emit("page", tool=이름, url=결과.url, title=결과.title, shot=결과.shot,
                   links=결과.links[:8])
+        self._본주소.update(_주소열쇠(x["url"]) for x in 결과.links)
+        self._본주소.update(_주소열쇠(u) for u in _주소.findall(결과.text))
         링크 = "\n".join(f"- {x['title']} — {x['url']}" for x in 결과.links[:8])
         return (f"[{결과.title}] {결과.url}\n\n{결과.text}"
                 + (f"\n\n[상위 결과 링크]\n{링크}" if 링크 else ""))
@@ -226,6 +244,7 @@ class Agent:
         self.running = True
         self._멈춤.clear()
         self.messages.append({"role": "user", "content": 말})
+        self._본주소.update(_주소열쇠(u) for u in _주소.findall(말))
         self.emit("user", text=말)
         try:
             for _ in range(self.cfg.max_steps):
