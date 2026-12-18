@@ -15,7 +15,7 @@ import urllib.parse
 
 from ...config import settings, 운영항목
 from ...auth import User
-from ..agent_tools import 도구들, 도구오류, 부르기, 설명서
+from ..agent_tools import 도구들, 도구오류, 부르기, 설명서, 읽기전용
 from ..jobs import _resume_jobs
 from ..layout import _page, _알림, _없는주소
 from ..router import 라우트, 공개
@@ -266,7 +266,8 @@ def _본문json(self):
 
 
 def _도구정의() -> list[dict]:
-    return [{"name": t.이름, "description": t.설명, "inputSchema": t.입력} for t in 도구들.values()]
+    return [{"name": t.이름, "description": t.설명, "inputSchema": t.입력,
+             "annotations": {"readOnlyHint": t.이름 in 읽기전용}} for t in 도구들.values()]
 
 
 def _mcp_하나(me: User, 요청) -> dict | None:

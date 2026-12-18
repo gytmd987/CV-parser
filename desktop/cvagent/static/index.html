@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CV 에이전트</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--fg:#1d2330;--muted:#6b7280;--line:#e3e6eb;--accent:#2f6fec;--accent-soft:#e8f0fe;
+  --ok:#1a7f4b;--ok-soft:#e7f6ee;--warn:#9a6700;--warn-soft:#fff6db;--bad:#b42318;--bad-soft:#fdecea;--user:#2f6fec;--user-fg:#fff}
+@media (prefers-color-scheme:dark){:root{--bg:#12151b;--card:#1b2029;--fg:#e6e9ef;--muted:#9aa3b2;--line:#2b3240;--accent:#6b9bff;
+  --accent-soft:#1f2b44;--ok:#4cc38a;--ok-soft:#173327;--warn:#e3b341;--warn-soft:#3a2f12;--bad:#ff7b72;--bad-soft:#3d1a18;--user:#3a6fd8;--user-fg:#fff}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 "Pretendard","맑은 고딕","Malgun Gothic",system-ui,sans-serif;
+  display:flex;flex-direction:column;height:100vh}
+header{display:flex;align-items:center;gap:10px;padding:10px 18px;background:var(--card);border-bottom:1px solid var(--line);flex-wrap:wrap}
+header h1{font-size:17px;margin:0 8px 0 0}
+.pill{font-size:12px;padding:3px 10px;border-radius:999px;background:var(--accent-soft);color:var(--accent)}
+.pill.busy{background:var(--warn-soft);color:var(--warn)}
+.sp{flex:1}
+label.tg{font-size:13px;color:var(--muted);display:flex;align-items:center;gap:5px;cursor:pointer}
+button{font:inherit;font-size:13px;border:1px solid var(--line);background:var(--card);color:var(--fg);border-radius:8px;padding:6px 12px;cursor:pointer}
+button.pri{background:var(--accent);border-color:var(--accent);color:#fff}
+button.danger{color:var(--bad)}
+button:disabled{opacity:.5;cursor:default}
+main{flex:1;overflow-y:auto;padding:18px}
+.wrap{max-width:900px;margin:0 auto;display:flex;flex-direction:column;gap:10px}
+.msg{padding:10px 14px;border-radius:12px;max-width:85%;white-space:pre-wrap;word-break:break-word}
+.user{align-self:flex-end;background:var(--user);color:var(--user-fg)}
+.assistant{align-self:flex-start;background:var(--card);border:1px solid var(--line)}
+.note{align-self:flex-start;color:var(--muted);font-size:14px;padding:2px 4px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-size:13.5px}
+.tool{display:flex;gap:8px;align-items:baseline;color:var(--muted)}
+.tool b{color:var(--fg);font-family:ui-monospace,Consolas,monospace;font-size:13px}
+details summary{cursor:pointer;color:var(--muted)}
+pre{white-space:pre-wrap;word-break:break-word;margin:6px 0 0;font:12.5px/1.45 ui-monospace,Consolas,monospace;max-height:260px;overflow:auto}
+.ok{border-left:3px solid var(--ok)} .fail{border-left:3px solid var(--bad)}
+.page{display:flex;gap:12px;align-items:flex-start}
+.page img{width:220px;border-radius:6px;border:1px solid var(--line);cursor:zoom-in}
+.page a{color:var(--accent);word-break:break-all}
+.appr{border:1px solid var(--warn);background:var(--warn-soft)}
+.appr .act{margin-top:8px;display:flex;gap:8px}
+.blocked,.captcha{border:1px solid var(--warn);background:var(--warn-soft)}
+.err{border:1px solid var(--bad);background:var(--bad-soft);color:var(--bad)}
+.status{color:var(--muted);font-size:13px;align-self:flex-start}
+footer{background:var(--card);border-top:1px solid var(--line);padding:12px 18px}
+footer .wrap{flex-direction:row;gap:8px}
+textarea{flex:1;font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--fg);resize:none;height:64px}
+.hint{font-size:12px;color:var(--muted);max-width:900px;margin:6px auto 0}
+.empty{color:var(--muted);text-align:center;margin-top:12vh}
+.empty b{color:var(--fg)}
+.ex{display:inline-block;margin:4px;padding:6px 10px;border:1px solid var(--line);border-radius:999px;cursor:pointer;background:var(--card);font-size:13px}
+#zoom{position:fixed;inset:0;background:rgba(0,0,0,.7);display:none;align-items:center;justify-content:center;z-index:9}
+#zoom img{max-width:95vw;max-height:95vh;border-radius:8px}
+@media (max-width:640px){.page{flex-direction:column}.page img{width:100%}.msg{max-width:100%}}
+</style>
+</head>
+<body>
+<header>
+  <h1>CV 에이전트</h1><span id="st" class="pill">대기</span>
+  <span class="sp"></span>
+  <label class="tg" title="에이전트가 쓰는 전용 브라우저 창을 화면에 보입니다 (로봇 확인 · 시연용)">
+    <input type="checkbox" id="showb"> 브라우저 보기</label>
+  <label class="tg" title="시스템을 고치는 작업도 묻지 않고 바로 실행합니다">
+    <input type="checkbox" id="auto"> 확인 없이 실행</label>
+  <button id="newc">새 대화</button>
+  <button id="stopb" class="danger" disabled>멈추기</button>
+</header>
+<main><div class="wrap" id="log"></div></main>
+<footer>
+  <div class="wrap">
+    <textarea id="inp" placeholder="무엇을 할까요? (Enter 보내기 · Shift+Enter 줄바꿈)"></textarea>
+    <button id="send" class="pri">보내기</button>
+  </div>
+  <div class="hint">시스템을 고치는 작업은 실행 전에 확인을 받습니다. 웹 검색에는 지원자 개인정보를 넣지 않습니다.</div>
+</footer>
+<div id="zoom"><img alt=""></div>
+<script>
+const KEY = "__KEY__";
+const log = document.getElementById('log'), st = document.getElementById('st');
+let last = 0, running = false, statusEl = null;
+const cards = {};
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function rich(s){ // 굵게 · 링크 · 줄바꿈만
+  return esc(s).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>')
+    .replace(/(https?:\/\/[^\s<)]+)/g,'<a href="$1" target="_blank" rel="noopener noreferrer">$1</a>');
+}
+async function api(path, body){
+  const r = await fetch(path, {method: body===undefined?'GET':'POST', headers:{'X-Key':KEY,'Content-Type':'application/json'},
+    body: body===undefined?undefined:JSON.stringify(body)});
+  return r.json().catch(()=>({}));
+}
+function add(html, cls){ const d=document.createElement('div'); d.className=cls; d.innerHTML=html; log.appendChild(d);
+  document.querySelector('main').scrollTop = 1e9; return d; }
+function empty(){
+  log.innerHTML = '<div class="empty"><p><b>CV 에이전트</b> — 지원자 관리 시스템을 대신 다루고, 필요하면 웹에서 찾아 봅니다.</p>'
+   + ['검토 필요한 지원자 정리해서 알려줘','지원자들이 낸 학회·저널 중 우수 리스트에 없는 곳 찾아서 등급 제안해줘',
+      '부서별 채용 중 · 최종 합격 인원 대시보드 만들어줘','NeurIPS 가 어떤 학회인지 웹에서 찾아서 알려줘']
+     .map(t=>`<span class="ex">${esc(t)}</span>`).join('') + '</div>';
+  log.querySelectorAll('.ex').forEach(e=>e.onclick=()=>{document.getElementById('inp').value=e.textContent;});
+}
+function render(e){
+  if (log.querySelector('.empty') && e.type!=='reset') log.innerHTML='';
+  if (statusEl && e.type!=='status'){ statusEl.remove(); statusEl=null; }
+  switch(e.type){
+    case 'reset': empty(); break;
+    case 'user': add(esc(e.text),'msg user'); break;
+    case 'assistant': add(rich(e.text),'msg assistant'); break;
+    case 'note': add(rich(e.text),'note'); break;
+    case 'status': if(!statusEl) statusEl = add(esc(e.text),'status'); else statusEl.textContent=e.text; break;
+    case 'thinking': add(`<details><summary>생각</summary><pre>${esc(e.text)}</pre></details>`,'card'); break;
+    case 'tool': cards['t'+e.id] = add(`<div class="tool">도구 <b>${esc(e.tool)}</b></div>`
+        + `<details><summary>보낸 값</summary><pre>${esc(JSON.stringify(e.args,null,2))}</pre></details>`,'card'); break;
+    case 'result': add(`<details><summary>${esc(e.tool)} 결과${e.ok?'':' — 실패'}</summary><pre>${esc(e.text)}</pre></details>`,
+        'card '+(e.ok?'ok':'fail')); break;
+    case 'page': {
+      const links = (e.links||[]).map(l=>`<li><a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.title)}</a></li>`).join('');
+      const d = add(`<div class="page">${e.shot?`<img src="${e.shot}" alt="페이지 화면">`:''}<div><b>${esc(e.title||'')}</b><br>`
+        + `<a href="${esc(e.url)}" target="_blank" rel="noopener noreferrer">${esc(e.url)}</a>`
+        + (links?`<details><summary>상위 결과 ${e.links.length}개</summary><ul>${links}</ul></details>`:'')+'</div></div>','card');
+      const im = d.querySelector('img'); if (im) im.onclick=()=>{const z=document.getElementById('zoom'); z.querySelector('img').src=im.src; z.style.display='flex';};
+      break; }
+    case 'approval': {
+      const d = add(`<b>이 작업을 실행할까요?</b> — <code>${esc(e.tool)}</code><pre>${esc(JSON.stringify(e.args,null,2))}</pre>`
+        + `<div class="act"><button class="pri">실행</button><button>거절</button></div>`,'card appr');
+      const [y,n] = d.querySelectorAll('button');
+      y.onclick=()=>api('/api/approve',{id:e.id,ok:true}); n.onclick=()=>api('/api/approve',{id:e.id,ok:false});
+      cards['a'+e.id]=d; break; }
+    case 'decision': { const d=cards['a'+e.ref]; if(d){ d.querySelector('.act').outerHTML =
+        `<div class="act"><span class="pill">${e.ok?'실행함':'거절함'}</span></div>`; } break; }
+    case 'blocked': add(`<b>웹으로 보내지 않았습니다</b> — 지원자 개인정보(${esc((e.hits||[]).join(', '))})가 들어 있었습니다.<pre>${esc(e.text)}</pre>`,'card blocked'); break;
+    case 'captcha': {
+      const d = add(`<b>구글이 로봇 확인을 요구합니다.</b> 브라우저 창에서 한 번 확인해 주세요.`
+        + `<div class="act" style="margin-top:8px;display:flex;gap:8px"><button class="pri">브라우저에서 확인</button><button>확인 끝 — 다시 숨기기</button></div>`,'card captcha');
+      const [o,c] = d.querySelectorAll('button');
+      o.onclick=()=>api('/api/browser',{visible:true,url:e.url}); c.onclick=()=>api('/api/browser',{visible:false});
+      break; }
+    case 'error': add(esc(e.text),'card err'); break;
+  }
+}
+async function poll(){
+  try{
+    const r = await api('/api/events?after='+last);
+    (r.events||[]).forEach(e=>{ render(e); last=e.id; });
+    running = !!r.running;
+    st.textContent = running ? '일하는 중' : '대기'; st.className = 'pill'+(running?' busy':'');
+    document.getElementById('stopb').disabled = !running;
+    document.getElementById('send').disabled = running;
+    document.getElementById('showb').checked = !!r.browser_visible;
+    document.getElementById('auto').checked = !!r.auto_approve;
+  }catch(err){ st.textContent='연결 끊김'; }
+  setTimeout(poll, 700);
+}
+async function send(){
+  const t = document.getElementById('inp'); const v=t.value.trim(); if(!v||running) return;
+  const r = await api('/api/send',{text:v}); if(r.error){ add(esc(r.error),'card err'); return; } t.value='';
+}
+document.getElementById('send').onclick=send;
+document.getElementById('inp').addEventListener('keydown',e=>{ if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();send();} });
+document.getElementById('stopb').onclick=()=>api('/api/stop',{});
+document.getElementById('newc').onclick=()=>api('/api/reset',{}).then(r=>{ if(r.error) add(esc(r.error),'card err'); });
+document.getElementById('showb').onchange=e=>api('/api/browser',{visible:e.target.checked});
+document.getElementById('auto').onchange=e=>api('/api/settings',{auto_approve:e.target.checked});
+document.getElementById('zoom').onclick=e=>{ e.currentTarget.style.display='none'; };
+empty(); poll();
+</script>
+</body>
+</html>

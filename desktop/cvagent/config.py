@@ -1,0 +1,98 @@
+"""설정 — 내 PC 의 설정 파일에서 읽는다 (비밀값은 여기에만 둔다).
+
+찾는 순서: 환경변수 CVAGENT_CONFIG 가 가리키는 파일 → 현재 폴더의 cvagent.env →
+~/.cvagent/cvagent.env. 파일은 `이름=값` 줄들이고, 같은 이름의 환경변수가 있으면 그게 이긴다.
+"""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass, field
+from pathlib import Path
+
+#: 앱이 쓰는 폴더 (브라우저 프로필 · 기록)
+HOME = Path(os.environ.get("CVAGENT_HOME") or (Path.home() / ".cvagent"))
+
+
+def _설정파일() -> Path | None:
+    for p in (os.environ.get("CVAGENT_CONFIG"), "cvagent.env", HOME / "cvagent.env"):
+        if p and Path(p).is_file():
+            return Path(p)
+    return None
+
+
+def _읽기(p: Path | None) -> dict[str, str]:
+    값 = {}
+    if p is None:
+        return 값
+    for 줄 in p.read_text(encoding="utf-8").splitlines():
+        줄 = 줄.strip()
+        if not 줄 or 줄.startswith("#") or "=" not in 줄:
+            continue
+        k, v = 줄.split("=", 1)
+        값[k.strip()] = v.strip().strip('"').strip("'")
+    return 값
+
+
+def _참(v: str) -> bool:
+    return str(v).strip().lower() in ("1", "true", "yes", "on")
+
+
+@dataclass
+class Config:
+    #: 사내 LLM 서버 (OpenAI 호환) — vLLM 에 도구 호출 옵션이 켜져 있어야 한다
+    llm_base_url: str = "http://localhost:8000/v1"
+    llm_model: str = "thinkingcap"
+    llm_api_key: str = "EMPTY"
+    llm_timeout: float = 600.0
+    llm_max_tokens: int = 8192
+    llm_temperature: float = 0.6
+    #: 생각(thinking) 켜기 — 도구를 고르는 일은 켜는 쪽이 정확하다
+    thinking: bool = True
+    #: 지원자 관리 시스템 주소와 사내 코워크 연결에서 발급한 토큰
+    system_url: str = "http://localhost:8767"
+    system_token: str = ""
+    #: msedge · chrome · chromium (chromium 은 `playwright install chromium` 필요)
+    browser: str = "msedge"
+    #: 브라우저 실행 파일을 직접 줄 때 (보통 비워 둔다)
+    browser_path: str = ""
+    #: 처음에 브라우저 창을 보이게 띄울지 (평소엔 숨김)
+    show_browser: bool = False
+    search_url: str = "https://www.google.com/search?hl=ko&q={q}"
+    port: int = 8765
+    #: 한 번의 요청에서 도구를 부르는 최대 횟수
+    max_steps: int = 30
+    #: 고치는 도구를 사람 확인 없이 바로 실행 (기본은 확인)
+    auto_approve: bool = False
+    profile_dir: Path = field(default_factory=lambda: HOME / "browser-profile")
+
+    @classmethod
+    def load(cls) -> "Config":
+        파일 = _설정파일()
+        값 = {**_읽기(파일), **{k: v for k, v in os.environ.items() if k.startswith("CVAGENT_")}}
+
+        def g(이름: str, 기본):
+            return 값.get("CVAGENT_" + 이름.upper(), 기본)
+
+        c = cls()
+        for 이름 in ("llm_base_url", "llm_model", "llm_api_key", "system_url", "system_token",
+                   "browser", "browser_path", "search_url"):
+            setattr(c, 이름, str(g(이름, getattr(c, 이름))))
+        for 이름 in ("llm_timeout", "llm_temperature"):
+            setattr(c, 이름, float(g(이름, getattr(c, 이름))))
+        for 이름 in ("llm_max_tokens", "port", "max_steps"):
+            setattr(c, 이름, int(g(이름, getattr(c, 이름))))
+        for 이름 in ("thinking", "show_browser", "auto_approve"):
+            setattr(c, 이름, _참(g(이름, "1" if getattr(c, 이름) else "0")))
+        if g("profile_dir", ""):
+            c.profile_dir = Path(g("profile_dir", ""))
+        c.llm_base_url = c.llm_base_url.rstrip("/")
+        c.system_url = c.system_url.rstrip("/")
+        c.파일 = 파일
+        return c
+
+    def 빠진것(self) -> list[str]:
+        """시작하려면 꼭 있어야 하는데 비어 있는 설정."""
+        return [n for n, v in (("CVAGENT_SYSTEM_TOKEN", self.system_token),
+                               ("CVAGENT_LLM_BASE_URL", self.llm_base_url),
+                               ("CVAGENT_SYSTEM_URL", self.system_url)) if not v]

@@ -249,3 +249,4 @@ cvtool/clients/mail_local.py
 *.db
 *.db-wal
 *.db-shm
+desktop/cvagent.env

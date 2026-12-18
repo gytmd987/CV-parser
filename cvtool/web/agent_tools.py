@@ -732,6 +732,45 @@ for _이름, _설명, _입력모양, _권한, _처리 in [*_대시.도구목록(
     도구들[_이름] = 도구(_이름, _설명, _입력모양, _권한, _처리)
 
 
+# --- 개인정보 검사 (외부 검색 전에) ----------------------------------------------------
+_이메일 = __import__("re").compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+_전화 = __import__("re").compile(r"(?<!\d)(?:\+?82[- ]?)?0?1[016789][- .]?\d{3,4}[- .]?\d{4}(?!\d)")
+
+
+def _privacy_check(me: User, args: dict) -> dict:
+    """글에 지원자 개인정보(이름 · 이메일 · 전화)가 들어 있나. 외부(웹 검색 등)로 보내기 전에 본다."""
+    글 = str(args.get("글") or "")
+    낮춤 = 글.lower()
+    걸린 = []
+    for m in _이메일.finditer(글):
+        걸린.append({"종류": "이메일", "값": m.group(0)})
+    for m in _전화.finditer(글):
+        걸린.append({"종류": "전화번호", "값": m.group(0)})
+    for r in store.list_all():
+        for 이름, 최소 in ((r.한글_이름, 2), (r.영문_이름, 5)):
+            이름 = (이름 or "").strip()
+            if len(이름) >= 최소 and 이름.lower() in 낮춤:
+                걸린.append({"종류": "지원자 이름", "값": 이름, "지원자_ID": r.지원자_ID})
+    return {"개인정보": bool(걸린), "걸린것": 걸린[:20]}
+
+
+도구들["privacy_check"] = 도구(
+    "privacy_check", "Check text for candidate personal data (names, e-mails, phone numbers) BEFORE "
+    "sending it outside the system (e.g. a web search query). If 개인정보 is true, do not send it.",
+    _입력(("글",), 글=_글("text to check, e.g. the web search query")), "지원자_목록", _privacy_check)
+
+#: 읽기만 하는 도구 (MCP annotations.readOnlyHint). 에이전트 클라이언트가 «사람 확인 없이 불러도
+#: 되는가» 를 정하는 데 쓴다. 인자에 따라 보기만 하는 도구(번호 없이 부르면 목록 등)는 여기 없다 —
+#: 클라이언트가 인자를 보고 정한다.
+읽기전용 = frozenset({
+    "guide", "status", "cv_pending", "cv_task", "match_pending", "match_task", "candidates_search",
+    "candidate_get", "projects_list", "names_list", "review_list", "venue_list", "venue_names",
+    "dash_guide", "dash_reference", "dash_list", "dash_get", "dash_preview", "fields_guide",
+    "fields_list", "field_values_get", "recruit_guide", "recruit_list", "recruit_get", "org_list",
+    "manage_guide", "candidate_awards_get", "mail_templates", "mail_history", "privacy_check",
+})
+
+
 def 부르기(me: User, 이름: str, args: dict | None) -> dict:
     """도구 하나를 부른다. 잘못 부른 것은 도구오류."""
     t = 도구들.get(이름)
