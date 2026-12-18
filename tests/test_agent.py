@@ -10,6 +10,7 @@ import urllib.request
 import pytest
 
 from cvtool.config import settings
+from cvtool.schemas import CVRecord
 
 
 def _jobs():
@@ -276,3 +277,35 @@ def test_코워크가_엑셀로_과제를_올린다(web_client):
         _도구(c, 토큰, "projects_import", 항목=[{"엉뚱": "x"}])
     assert any(r.사용자 == "agent:과제시험" and r.항목 == "엑셀로 과제 추가·갱신" for r in m.audit.recent(20))
     jobs.가져온과제파일().unlink(missing_ok=True)
+
+
+def test_여러_사람의_열을_한_번에_보고_고친다(web_client):
+    c = web_client
+    m = c.module
+    settings.바꾸기({"agent_api": True})
+    토큰 = m.auth.create_token("직책정비", 만든이="admin")
+    for cid, 이름, 직책 in (("JT1", "가직책", "선임연구원"), ("JT2", "나직책", "Senior Researcher"),
+                         ("JT3", "다직책", "선임연구원"), ("JT4", "라직책", "")):
+        m.store.save(CVRecord(지원자_ID=cid, 한글_이름=이름, 직책=직책, 경력_회사="직책회사"))
+    표 = _도구(c, 토큰, "candidates_table", 열들=["직책", "경력_회사"], 검색어="직책회사")
+    assert 표["사람수"] == 4 and {r["지원자_ID"]: r["직책"] for r in 표["지원자"]}["JT2"] == "Senior Researcher"
+    assert _도구(c, 토큰, "candidates_table", 열들=["직책"], 지원자_ID들=["JT1", "JT4"], 빈값제외=True)["사람수"] == 1
+    묶음 = _도구(c, 토큰, "candidates_table", 열들=["직책"], 검색어="직책회사", 묶기=True)
+    첫 = 묶음["묶음"][0]
+    assert (첫["직책"], 첫["사람수"], sorted(첫["지원자_ID들"])) == ("선임연구원", 2, ["JT1", "JT3"])
+    assert 묶음["값종류"] == 3
+    assert _도구(c, 토큰, "candidates_table", 열들=["직책"], 검색어="직책회사", 개수=2)["더있음"]
+    with pytest.raises(AssertionError, match="모르는 열"):
+        _도구(c, 토큰, "candidates_table", 열들=["없는열"])
+
+    r = _도구(c, 토큰, "candidates_update_many", 항목="직책", 바꿀것=[
+        {"지원자_ID": "JT2", "새값": "선임연구원", "이전값": "Senior Researcher"},
+        {"지원자_ID": "JT1", "새값": "선임연구원", "이전값": "선임연구원"},
+        {"지원자_ID": "JT3", "새값": "책임", "이전값": "틀린값"},
+        {"지원자_ID": "없음", "새값": "x", "이전값": ""}])
+    assert (r["바뀜"], r["그대로"], len(r["실패"])) == (1, 1, 2)
+    assert m.store.get("JT2").직책 == "선임연구원" and m.store.get("JT3").직책 == "선임연구원"
+    목록 = {t["name"]: t for t in _mcp(c, 토큰, {"jsonrpc": "2.0", "id": 1, "method": "tools/list"})[1]["result"]["tools"]}
+    assert 목록["candidates_table"]["annotations"]["readOnlyHint"]
+    assert not 목록["candidates_update_many"]["annotations"]["readOnlyHint"]
+    m.store.delete_many(["JT1", "JT2", "JT3", "JT4"])

@@ -154,8 +154,12 @@ def _기록(me: User, cid: str, 비고: str, 항목: str = "", 새값: str = "")
 
 ## 그 밖에
 - `candidates_search` · `candidate_get` · `projects_list` 로 저장된 정보를 본다.
+- **여러 사람의 같은 열**(직책 정비 · 소속 표기 맞추기 · 빈 값 찾기 …)은 사람마다 `candidate_get` 을 부르지 말고
+  `candidates_table(열들=[…])` 로 한 번에 본다. 표기를 정리할 때는 `묶기=true` 로 값별(값 · 사람수 · 지원자_ID들)로
+  보고, 정리 규칙(전 → 후)을 사람에게 먼저 보여 준다.
 - `candidate_update` 로 지원자 항목 하나를 고친다 (사람이 시킨 것만). 이전값이 지금 값과
-  다르면 거절된다 — `candidate_get` 으로 다시 읽고 고친다.
+  다르면 거절된다 — `candidate_get` 으로 다시 읽고 고친다. 여러 명은 `candidates_update_many` 로 한 번에
+  (사람별 이전값 검사 · 실패한 것만 따로 돌려준다). 추가 열은 `field_values_set`.
 - `cv_upload` 로 사람이 준 CV 파일을 분석 대기열에 올린다.
 - 모든 변경은 «agent:토큰이름» 으로 변경 이력에 남는다.
 - 개인정보(이름 · 연락처 · CV 원문)를 다룬다. 시킨 일 밖으로 옮기거나 요약해 퍼뜨리지 않는다.
@@ -329,6 +333,125 @@ def _candidates_search(me: User, args: dict) -> dict:
         if len(나온것) >= 개수:
             break
     return {"개수": len(나온것), "지원자": 나온것}
+
+
+#: candidates_table 이 한 번에 돌려주는 최대 사람 수 · 열 수
+_표최대, _표열최대 = 2000, 20
+
+
+def _표열들(args: dict) -> list[str]:
+    from .columns import 지원자열
+
+    열들 = args.get("열들")
+    if isinstance(열들, str):
+        열들 = [x.strip() for x in 열들.split(",") if x.strip()]
+    if not isinstance(열들, list) or not 열들:
+        raise 도구오류("열들 을 주세요 — 보고 싶은 열 이름 목록 (예: [\"직책\", \"경력_회사\"]).")
+    있는열 = list(dict.fromkeys([*지원자열(registry), *store.field_names()]))
+    모름 = [str(x) for x in 열들 if str(x) not in 있는열]
+    if 모름:
+        raise 도구오류(f"모르는 열: {', '.join(모름)}. 있는 열: {', '.join(있는열)}")
+    if len(열들) > _표열최대:
+        raise 도구오류(f"열은 한 번에 {_표열최대}개까지입니다.")
+    return [str(x) for x in dict.fromkeys(열들)]
+
+
+def _candidates_table(me: User, args: dict) -> dict:
+    """여러 사람의 몇 개 열을 한 번에 — 직책 정비처럼 열 하나를 전체로 보고 고칠 때."""
+    from .agent_fields import _볼수있나
+    from .columns import 수식열채우기
+
+    열들 = _표열들(args)
+    말 = str(args.get("검색어") or "").strip().lower()
+    ids = args.get("지원자_ID들")
+    if ids is not None and not isinstance(ids, list):
+        raise 도구오류("지원자_ID들 은 목록입니다 (안 주면 전체).")
+    try:
+        개수 = max(1, min(_표최대, int(args.get("개수") or 500)))
+    except (TypeError, ValueError):
+        개수 = 500
+    빈값제외 = bool(args.get("빈값제외"))
+    묶기 = bool(args.get("묶기"))
+    적은것 = store.custom_map()
+    수식들 = store.field_formulas()
+    대상 = [store.get(str(x)) for x in ids] if ids is not None else store.list_all()
+    줄들, 전체 = [], 0
+    for rec in 대상:
+        if rec is None or not _볼수있나(me, rec.지원자_ID):
+            continue
+        행 = {**rec.to_row(registry), **적은것.get(rec.지원자_ID, {})}
+        if 수식들 and any(c in 수식들 for c in 열들):
+            수식열채우기(행, 적은것.get(rec.지원자_ID, {}), 수식들)
+        if 말 and 말 not in " ".join(str(v) for v in 행.values()).lower():
+            continue
+        값 = {c: str(행.get(c, "") or "") for c in 열들}
+        if 빈값제외 and not any(v.strip() for v in 값.values()):
+            continue
+        전체 += 1
+        줄들.append({"지원자_ID": rec.지원자_ID, "이름": rec.한글_이름 or rec.영문_이름, **값})
+    if 묶기:
+        묶음: dict[tuple, list[str]] = {}
+        for 줄 in 줄들:
+            묶음.setdefault(tuple(줄[c] for c in 열들), []).append(줄["지원자_ID"])
+        목록 = sorted(묶음.items(), key=lambda kv: (-len(kv[1]), kv[0]))
+        return {"열들": 열들, "사람수": 전체, "값종류": len(목록),
+                "묶음": [{**dict(zip(열들, k)), "사람수": len(v), "지원자_ID들": v[:200]} for k, v in 목록[:개수]],
+                **({"더있음": f"값 종류 {len(목록)}개 중 {개수}개만 — 개수 를 늘리거나 검색어로 좁히세요."}
+                   if len(목록) > 개수 else {})}
+    return {"열들": 열들, "사람수": 전체, "지원자": 줄들[:개수],
+            **({"더있음": f"{전체}명 중 {개수}명만 — 개수 를 늘리거나(최대 {_표최대}) 검색어로 좁히세요."}
+               if 전체 > 개수 else {})}
+
+
+def _candidates_update_many(me: User, args: dict) -> dict:
+    """여러 사람의 기본 열 값을 한 번에. 사람마다 따로 검사하고 결과를 돌려준다 (하나가 틀려도 나머지는 한다)."""
+    바꿀것 = args.get("바꿀것")
+    if not isinstance(바꿀것, list) or not 바꿀것:
+        raise 도구오류("바꿀것 은 [{지원자_ID, 항목, 새값, 이전값}] 목록입니다.")
+    if len(바꿀것) > 500:
+        raise 도구오류("한 번에 500건까지입니다 — 나눠서 부르세요.")
+    추가열 = set(store.field_names())
+    공통항목 = str(args.get("항목") or "").strip()
+    사람별: dict[str, list[dict]] = {}
+    실패 = []
+    for x in 바꿀것:
+        if not isinstance(x, dict) or not x.get("지원자_ID"):
+            실패.append({"항목": x, "이유": "{지원자_ID, 항목, 새값, 이전값} 이 필요합니다"})
+            continue
+        항목 = str(x.get("항목") or 공통항목).strip()
+        if not 항목:
+            실패.append({"지원자_ID": x["지원자_ID"], "이유": "항목 이 없습니다"})
+            continue
+        if 항목 in 추가열:
+            실패.append({"지원자_ID": x["지원자_ID"], "항목": 항목, "이유": "추가 열은 field_values_set 으로 고칩니다"})
+            continue
+        사람별.setdefault(str(x["지원자_ID"]), []).append({**x, "항목": 항목})
+    바뀜, 그대로 = [], 0
+    긴글열 = store.긴글열()
+    for cid, 것들 in 사람별.items():
+        rec = store.get(cid)
+        if rec is None:
+            실패 += [{"지원자_ID": cid, "항목": x["항목"], "이유": "없는 지원자"} for x in 것들]
+            continue
+        이번 = []
+        for x in 것들:
+            try:
+                전, 후 = edit_field(rec, x["항목"], str(x.get("새값") or ""),
+                                  기대_이전값=str(x.get("이전값") or ""), registry=registry,
+                                  긴글=x["항목"] in 긴글열)
+            except (ConflictError, ValidationError) as exc:
+                실패.append({"지원자_ID": cid, "항목": x["항목"], "이유": str(exc)})
+                continue
+            if 전 == 후:
+                그대로 += 1
+            else:
+                이번.append((x["항목"], 전, 후))
+        if 이번:
+            store.save(rec)
+            for 항목, 전, 후 in 이번:
+                audit.record(me.아이디, "지원자", cid, 항목=항목, 이전값=전, 새값=후, 비고="에이전트가 한꺼번에 수정")
+                바뀜.append({"지원자_ID": cid, "항목": 항목, "이전값": 전, "새값": 후})
+    return {"바뀜": len(바뀜), "그대로": 그대로, "실패": 실패, "바뀐것": 바뀜[:500]}
 
 
 def _candidate_get(me: User, args: dict) -> dict:
@@ -674,6 +797,22 @@ def _venue_list_remove(me: User, args: dict) -> dict:
     도구("candidates_search", "지원자 찾기 (이름 · 소속 · 학교 · 키워드 등 아무 글자). 요약 열만.",
        _입력(검색어=_글("찾을 글자 (비우면 전체)"), 개수={"type": "integer", "description": "최대 몇 명 (기본 50)"}),
        "지원자_목록", _candidates_search),
+    도구("candidates_table", "여러 지원자의 **열 몇 개를 한 번에** 본다 (예: 전체의 직책 · 경력_회사). 사람마다 "
+       "candidate_get 을 부르지 말고 이걸 쓴다. 묶기=true 면 값별로 묶어 (값 · 사람수 · 지원자_ID들) — 표기 정리에 좋다.",
+       _입력(("열들",), 열들={"type": "array", "items": {"type": "string"},
+                           "description": "열 이름 목록 (기본 열 · 추가 열, 최대 20)"},
+           검색어=_글("이 글자가 있는 사람만 (비우면 전체)"),
+           지원자_ID들={"type": "array", "items": {"type": "string"}, "description": "이 사람들만"},
+           빈값제외={"type": "boolean", "description": "고른 열이 모두 빈 사람은 뺀다"},
+           묶기={"type": "boolean", "description": "값별로 묶어서 (사람 대신 값 종류)"},
+           개수={"type": "integer", "description": f"최대 줄 수 (기본 500, 최대 {_표최대})"}),
+       "지원자_목록", _candidates_table),
+    도구("candidates_update_many", "여러 지원자의 기본 열 값을 **한 번에** 고친다 (사람이 시킨 것만 — 먼저 바꿀 목록을 "
+       "보여 주고 확인받는다). 사람마다 이전값이 지금 값과 같아야 바뀐다. 추가 열은 field_values_set.",
+       _입력(("바꿀것",), 항목=_글("모두 같은 열이면 여기 (예: 직책)"),
+           바꿀것={"type": "array", "items": {"type": "object"},
+                 "description": "[{지원자_ID, 새값, 이전값, 항목(위 항목과 다를 때)}] — 최대 500"}),
+       "지원자_수정", _candidates_update_many),
     도구("candidate_get", "지원자 한 명의 전체 정보 · 논문 · 과제 매칭.",
        _입력(("지원자_ID",), 지원자_ID=_글("지원자_ID")), "지원자_목록", _candidate_get),
     도구("candidate_update", "지원자 항목 하나를 고친다 (사람이 시킨 것만). 이전값이 지금 값과 같아야 한다.",
@@ -793,7 +932,7 @@ def _privacy_check(me: User, args: dict) -> dict:
 #: 되는가» 를 정하는 데 쓴다. 인자에 따라 보기만 하는 도구(번호 없이 부르면 목록 등)는 여기 없다 —
 #: 클라이언트가 인자를 보고 정한다.
 읽기전용 = frozenset({
-    "guide", "status", "cv_pending", "cv_task", "match_pending", "match_task", "candidates_search",
+    "guide", "status", "cv_pending", "cv_task", "match_pending", "match_task", "candidates_search", "candidates_table",
     "candidate_get", "projects_list", "names_list", "review_list", "venue_list", "venue_names",
     "dash_guide", "dash_reference", "dash_list", "dash_get", "dash_preview", "fields_guide",
     "fields_list", "field_values_get", "recruit_guide", "recruit_list", "recruit_get", "org_list",

@@ -310,6 +310,9 @@ SYSTEM_PROMPT = """너는 «CV 에이전트» — 지원자 관리 시스템 안
   넣는지 정리해 보여 주고, AI 개요가 애매했으면 그렇다고 말한다 (넣기 전에 사용자가 확인한다).
 - 시스템을 고치는 도구는 사용자 확인을 거쳐 실행된다. 사용자가 거절하면 그 일은 하지 않고 다른 방법을 묻는다.
 - 여러 건을 바꿀 때는 먼저 무엇을 바꿀지 목록으로 정리하고 진행한다.
+- 여러 사람의 같은 열(직책 · 소속 표기 등)을 보거나 정리할 때는 사람마다 candidate_get 을 부르지 말고
+  candidates_table(열들=[…], 묶기=true) 로 한 번에 보고, 정리 규칙(전 → 후 · 몇 명)을 표로 보여 준 뒤
+  candidates_update_many 로 한 번에 고친다 (추가 열은 field_values_set).
 - 대시보드:
   · 이미 있는 대시보드와 **같게 · 비슷하게** 만들라면 처음부터 만들지 말고 dash_copy 로 복사한 뒤 다른 점만 고친다.
   · 사용자가 형식(표 · 항목 목록)을 주면, 먼저 dash_guide · dash_reference 를 읽고 그 형식을 어떤 블록 · 수식으로
@@ -365,7 +368,7 @@ HISTORY_LIMIT = 90000
 고정도구 = frozenset({"guide", "dash_guide", "dash_reference", "fields_guide", "recruit_guide", "manage_guide",
                   "skill_get", "skill_file", "assistant_context"})
 #: 잘리지 않게 크게 돌려주는 도구
-큰결과도구 = 고정도구 | {"dash_get", "candidate_get", "recruit_get"}
+큰결과도구 = 고정도구 | {"dash_get", "candidate_get", "recruit_get", "candidates_table"}
 _생략 = "(오래된 결과라 생략 — 필요하면 다시 부르세요)"
 
 
